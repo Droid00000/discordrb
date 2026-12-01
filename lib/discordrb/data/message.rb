@@ -140,6 +140,9 @@ module Discordrb
     # @return [Call, nil] the call that prompted the message.
     attr_reader :call
 
+    # @return [User, nil] the user that prompted the message, if not the {#author}.
+    attr_reader :actor
+
     # @return [Time, nil] the time at when the message was pinned in the channel.
     # @note This will only be present for messages that were retrieved via the {Channel#pins} method.
     attr_reader :pinned_at
@@ -177,6 +180,7 @@ module Discordrb
       @attachments = data[:attachments]&.map { |item| Attachment.new(item, self, @bot) } || []
       @snapshots = data[:message_snapshots]&.map { |item| Snapshot.new(item[:message], @bot) } || []
 
+      @actor = @bot.ensure_user(data[:actor]) if data[:actor]
       @thread = @bot.ensure_channel(data[:thread]) if data[:thread]
       @stickers = (data[:sticker_items] || data[:stickers])&.map { |item| Sticker::Item.new(item, @bot) } || []
       @components = data[:components]&.filter_map { |item| Components.from_data(item, @bot) } || []

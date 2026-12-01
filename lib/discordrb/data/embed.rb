@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Discordrb
-  # An embed associated with a message.
+  # An embed for a message.
   class Embed
     # Mapping of embed flags.
     FLAGS = {
@@ -11,55 +11,55 @@ module Discordrb
       self_harm_content: 1 << 7
     }.freeze
 
-    # @return [String] the URL the embed object is based on.
+    # @return [String, nil] the URL associated with the embed.
     attr_reader :url
 
-    # @return [String, nil] the title of the embed object. `nil` if there is not a title
-    attr_reader :title
-
-    # @return [Integer] the flags of the embed object combined as a bitfield.
-    attr_reader :flags
-
-    # @return [String, nil] the description of the embed object. `nil` if there is not a description
-    attr_reader :description
-
-    # @return [Symbol] the type of the embed object. Possible types are:
-    #
-    #   * `:link`
-    #   * `:video`
-    #   * `:image`
+    # @return [Symbol] the type of the embed.
     attr_reader :type
 
-    # @return [Time, nil] the timestamp of the embed object. `nil` if there is not a timestamp
-    attr_reader :timestamp
+    # @return [Integer] the flags for the embed combined as a bitfield.
+    attr_reader :flags
 
-    # @return [Color, nil] the color of the embed object. `nil` if there is not a color
-    attr_reader :color
-    alias :colour :color
+    # @return [String, nil] the title of the embed.
+    attr_reader :title
 
-    # @return [EmbedFooter, nil] the footer of the embed object. `nil` if there is not a footer
-    attr_reader :footer
-
-    # @return [EmbedProvider, nil] the provider of the embed object. `nil` if there is not a provider
-    attr_reader :provider
-
-    # @return [EmbedImage, nil] the image of the embed object. `nil` if there is not an image
+    # @return [Image, nil] the image associated with the embed.
     attr_reader :image
 
-    # @return [EmbedThumbnail, nil] the thumbnail of the embed object. `nil` if there is not a thumbnail
-    attr_reader :thumbnail
-
-    # @return [EmbedVideo, nil] the video of the embed object. `nil` if there is not a video
+    # @return [Video, nil] the video associated with the embed.
     attr_reader :video
 
-    # @return [EmbedAuthor, nil] the author of the embed object. `nil` if there is not an author
+    # @return [Audio, nil] the audio associated with the embed.
+    attr_reader :audio
+
+    # @return [Footer, nil] the footer of the embed.
+    attr_reader :footer
+
+    # @return [Author, nil] the author of the embed.
     attr_reader :author
 
-    # @return [Array<EmbedField>] the fields of the embed object.
+    # @return [Array<Field>] the fields of the embed.
     attr_reader :fields
 
-    # @return [Array<Component>] the components used to render the embed.
+    # @return [Provider, nil] the provider of the embed.
+    attr_reader :provider
+
+    # @return [Image, nil] the thumbnail image of the embed.
+    attr_reader :thumbnail
+
+    # @return [Time, nil] the timestamp associated with the embed.
+    attr_reader :timestamp
+
+    # @return [Array<Component>] the components that will be used to
+    #   render the embed.
     attr_reader :components
+
+    # @return [String, nil] the description of the embed.
+    attr_reader :description
+
+    # @return [Color, nil] the color of the embed's sidebar, or `nil`.
+    attr_reader :accent_color
+    alias :accent_colour :accent_color
 
     # @!visibility private
     def initialize(data, bot)
@@ -69,15 +69,16 @@ module Discordrb
       @flags = data[:flags] || 0
       @type = data[:type].to_sym
       @description = data[:description]
-      @timestamp = Time.iso8601(data[:timestamp]) if data[:timestamp]
-      @color = Color.new(data[:color]) if data[:color]
-      @footer = EmbedFooter.new(data[:footer], @bot) if data[:footer]
-      @image = EmbedImage.new(data[:image], @bot) if data[:image]
-      @video = EmbedVideo.new(data[:video], @bot) if data[:video]
-      @provider = EmbedProvider.new(data[:provider], @bot) if data[:provider]
-      @thumbnail = EmbedThumbnail.new(data[:thumbnail], @bot) if data[:thumbnail]
-      @author = EmbedAuthor.new(data[:author], @bot) if data[:author]
-      @fields = data[:fields]&.map { |field| EmbedField.new(field, @bot) } || []
+      @video = data[:video]&.[](:url) ? Video.new(data[:video], @bot) : nil
+      @author = data[:author] ? Author.new(data[:author], @bot) : nil
+      @image = data[:image]&.[](:url) ? Image.new(data[:image], @bot) : nil
+      @accent_color = data[:color] ? Color.new(data[:color]) : nil
+      @footer = data[:footer] ? Footer.new(data[:footer], @bot) : nil
+      @timestamp = data[:timestamp] ? Time.iso8601(data[:timestamp]) : nil
+      @provider = data[:provider] ? Provider.new(data[:provider], @bot) : nil
+      @audio = data[:audio]&.[](:url) ? Audio.new(data[:audio], @bot) : nil
+      @thumbnail = data[:thumbnail]&.[](:url) ? Image.new(data[:thumbnail], @bot) : nil
+      @fields = data[:fields]&.map { |value| Field.new(value, @bot) } || []
       @components = data[:components]&.filter_map { |item| Components.from_data(item, @bot) } || []
     end
 
@@ -99,221 +100,251 @@ module Discordrb
         title: @title,
         description: @description,
         url: @url,
-        timestamp: @timestamp&.iso8601,
-        color: @color&.to_i,
-        image: @image ? { url: @image.url } : nil,
-        thumbnail: @thumbnail ? { url: @thumbnail.url } : nil,
+        audio: @audio&.to_h,
+        color: @accent_color&.to_i,
+        image: @image&.to_h,
+        thumbnail: @thumbnail&.to_h,
         fields: @fields.any? ? @fields.map(&:to_h) : nil,
         footer: @footer&.to_h,
-        author: @author&.to_h
+        author: @author&.to_h,
+        timestamp: @timestamp&.iso8601,
+        components: @components.any? ? @components.map(&:to_h) : nil
       }.compact
     end
-  end
 
-  # A footer for an embed.
-  class EmbedFooter
-    # @return [String] the footer text.
-    attr_reader :text
+    # A provider for an embed.
+    class Provider
+      # @return [String, nil] the URL to the provider.
+      attr_reader :url
 
-    # @return [String] the URL of the footer icon.
-    attr_reader :icon_url
+      # @return [String, nil] the name of the provider.
+      attr_reader :name
 
-    # @return [String] the proxied URL of the footer icon.
-    attr_reader :proxy_icon_url
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @url = data[:url]
+        @name = data[:name]
+      end
 
-    # @!visibility private
-    def initialize(data, bot)
-      @bot = bot
-      @text = data[:text]
-      @icon_url = data[:icon_url]
-      @proxy_icon_url = data[:proxy_icon_url]
+      # @!visibility private
+      def to_h
+        { url: @url, name: @name }.compact
+      end
+
+      def ==(other)
+        return false unless other.is_a?(Provider)
+
+        (@url == other.url) && (@name == other.name)
+      end
     end
 
-    # @!visibility private
-    def to_h
-      { text: @text, icon_url: @icon_url }.compact
-    end
-  end
+    # An image file for an embed.
+    class Image
+      # @return [String] the URI of the image.
+      attr_reader :url
 
-  # An image for an embed.
-  class EmbedImage
-    # @return [String] the source URL of the image.
-    attr_reader :url
+      # @return [Integer] the flags for the image.
+      attr_reader :flags
 
-    # @return [String] the proxy URL of the image.
-    attr_reader :proxy_url
+      # @return [Integer, nil] the height of the image.
+      attr_reader :width
 
-    # @return [Integer] the width of the image, in pixels.
-    attr_reader :width
+      # @return [Integer, nil] the height of the image.
+      attr_reader :height
 
-    # @return [Integer] the height of the image, in pixels.
-    attr_reader :height
+      # @return [String, nil] a proxied URL of the image.
+      attr_reader :proxy_url
 
-    # @return [Integer] the flags of the image, as a bitfield.
-    attr_reader :flags
+      # @return [String, nil] alternate text of the image.
+      attr_reader :description
 
-    # @return [String, nil] the alt text of the image.
-    attr_reader :description
+      # @return [Integer, nil] the thumbhash of the image.
+      attr_reader :placeholder
 
-    # @return [String, nil] the media type of the image.
-    attr_reader :content_type
+      # @return [String, nil] the media type of the image.
+      attr_reader :content_type
 
-    # @return [String, nil] the thumbhash of the image.
-    attr_reader :placeholder
+      # @return [Integer, nil] the version of the thumbhash.
+      attr_reader :placeholder_version
 
-    # @return [Integer, nil] the version of the image's thumbhash.
-    attr_reader :placeholder_version
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @url = data[:url]
+        @flags = data[:flags] || 0
+        @width = data[:width]
+        @height = data[:height]
+        @proxy_url = data[:proxy_url]
+        @description = data[:description]
+        @placeholder = data[:placeholder]
+        @content_type = data[:content_type]
+        @placeholder_version = data[:placeholder_version]
+      end
 
-    # @!visibility private
-    def initialize(data, bot)
-      @bot = bot
-      @url = data[:url]
-      @proxy_url = data[:proxy_url]
-      @width = data[:width]
-      @height = data[:height]
-      @flags = data[:flags] || 0
-      @description = data[:description]
-      @content_type = data[:content_type]
-      @placeholder = data[:placeholder]
-      @placeholder_version = data[:placeholder_version]
-    end
-  end
-
-  # A video for an embed.
-  class EmbedVideo
-    # @return [String] the source URL of the video.
-    attr_reader :url
-
-    # @return [String] the proxy URL of the video.
-    attr_reader :proxy_url
-
-    # @return [Integer] the width of the video, in pixels.
-    attr_reader :width
-
-    # @return [Integer] the height of the video, in pixels.
-    attr_reader :height
-
-    # @return [Integer] the flags of the video, as a bitfield.
-    attr_reader :flags
-
-    # @return [String, nil] the alt text of the video.
-    attr_reader :description
-
-    # @return [String, nil] the media type of the video.
-    attr_reader :content_type
-
-    # @return [String, nil] the thumbhash of the video.
-    attr_reader :placeholder
-
-    # @return [Integer, nil] the version of the video's thumbhash.
-    attr_reader :placeholder_version
-
-    # @!visibility private
-    def initialize(data, bot)
-      @bot = bot
-      @url = data[:url]
-      @proxy_url = data[:proxy_url]
-      @width = data[:width]
-      @height = data[:height]
-      @flags = data[:flags] || 0
-      @description = data[:description]
-      @content_type = data[:content_type]
-      @placeholder = data[:placeholder]
-      @placeholder_version = data[:placeholder_version]
-    end
-  end
-
-  # A thumbnail for an embed.
-  class EmbedThumbnail
-    # @return [String] the CDN URL the thumbnail can be downloaded at.
-    attr_reader :url
-
-    # @return [String] the thumbnail's proxy URL.
-    attr_reader :proxy_url
-
-    # @return [Integer] the width of the thumbnail's file, in pixels.
-    attr_reader :width
-
-    # @return [Integer] the height of the thumbnail's file, in pixels.
-    attr_reader :height
-
-    # @!visibility private
-    def initialize(data, bot)
-      @bot = bot
-      @url = data[:url]
-      @proxy_url = data[:proxy_url]
-      @width = data[:width]
-      @height = data[:height]
-    end
-  end
-
-  # A provider for an embed.
-  class EmbedProvider
-    # @return [String] the provider's name.
-    attr_reader :name
-
-    # @return [String, nil] the URL of the provider, or `nil` if there is no URL.
-    attr_reader :url
-
-    # @!visibility private
-    def initialize(data, bot)
-      @bot = bot
-      @name = data[:name]
-      @url = data[:url]
-    end
-  end
-
-  # An author for an embed.
-  class EmbedAuthor
-    # @return [String] the author's name.
-    attr_reader :name
-
-    # @return [String, nil] the URL of the author's website, or `nil` if there is no URL.
-    attr_reader :url
-
-    # @return [String, nil] the icon of the author, or `nil` if there is no icon.
-    attr_reader :icon_url
-
-    # @return [String, nil] the Discord proxy URL, or `nil` if there is no `icon_url`.
-    attr_reader :proxy_icon_url
-
-    # @!visibility private
-    def initialize(data, bot)
-      @bot = bot
-      @name = data[:name]
-      @url = data[:url]
-      @icon_url = data[:icon_url]
-      @proxy_icon_url = data[:proxy_icon_url]
+      # @!visibility private
+      def to_h
+        { url: @url, description: @description }.compact
+      end
     end
 
-    # @!visibility private
-    def to_h
-      { name: @name, icon_url: @icon_url }.compact
+    # A video file for an embed.
+    class Video
+      # @return [String] the URL of the video.
+      attr_reader :url
+
+      # @return [Integer] the flags for the video.
+      attr_reader :flags
+
+      # @return [Integer, nil] the height of the video.
+      attr_reader :width
+
+      # @return [Integer, nil] the height of the video.
+      attr_reader :height
+
+      # @return [String, nil] a proxied URL of the video.
+      attr_reader :proxy_url
+
+      # @return [String, nil] alternate text of the video.
+      attr_reader :description
+
+      # @return [Integer, nil] the thumbhash of the video.
+      attr_reader :placeholder
+
+      # @return [String, nil] the media type of the video.
+      attr_reader :content_type
+
+      # @return [Integer, nil] the version of the thumbhash.
+      attr_reader :placeholder_version
+
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @url = data[:url]
+        @flags = data[:flags] || 0
+        @width = data[:width]
+        @height = data[:height]
+        @proxy_url = data[:proxy_url]
+        @description = data[:description]
+        @placeholder = data[:placeholder]
+        @content_type = data[:content_type]
+        @placeholder_version = data[:placeholder_version]
+      end
+
+      # @!visibility private
+      def to_h
+        { url: @url, description: @description }.compact
+      end
     end
-  end
 
-  # A field for an embed.
-  class EmbedField
-    # @return [String] the field's name.
-    attr_reader :name
+    # An audio file for an embed.
+    class Audio
+      # @return [String] the URL of the audio.
+      attr_reader :url
 
-    # @return [String] the field's value.
-    attr_reader :value
+      # @return [String, nil] a proxied URL of the audio.
+      attr_reader :proxy_url
 
-    # @return [true, false] whether the field is displayed inline.
-    attr_reader :inline
+      # @return [String, nil] alternate text of the audio.
+      attr_reader :description
 
-    # @!visibility private
-    def initialize(data, bot)
-      @bot = bot
-      @name = data[:name]
-      @value = data[:value]
-      @inline = data[:inline]
+      # @return [String, nil] the media type of the audio.
+      attr_reader :content_type
+
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @url = data[:url]
+        @proxy_url = data[:proxy_url]
+        @description = data[:description]
+        @content_type = data[:content_type]
+      end
+
+      # @!visibility private
+      def to_h
+        { url: @url, description: @description }.compact
+      end
     end
 
-    # @!visibility private
-    def to_h
-      { name: @name, value: @value, inline: @inline }.compact
+    # A footer for an embed.
+    class Footer
+      # @return [String] the text of the footer.
+      attr_reader :text
+
+      # @return [String, nil] the URI to the footer's icon.
+      attr_reader :icon_url
+
+      # @return [String, nil] a proxied URL to the footer's icon.
+      attr_reader :proxy_icon_url
+
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @text = data[:text]
+        @icon_url = data[:icon_url]
+        @proxy_icon_url = data[:proxy_icon_url]
+      end
+
+      # @!visibility private
+      def to_h
+        { text: @text, icon_url: @icon_url }.compact
+      end
+    end
+
+    # An author for an embed.
+    class Author
+      # @return [String, nil] the URL of the author.
+      attr_reader :url
+
+      # @return [String, nil] the name of the author.
+      attr_reader :name
+      alias :text :name
+
+      # @return [String, nil] the URI to the author's icon.
+      attr_reader :icon_url
+
+      # @return [String, nil] a proxied URL to the author's icon.
+      attr_reader :proxy_icon_url
+
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @url = data[:url]
+        @name = data[:name]
+        @icon_url = data[:icon_url]
+        @proxy_icon_url = data[:proxy_icon_url]
+      end
+
+      # @!visibility private
+      def to_h
+        { url: @url, name: @name, icon_url: @icon_url }.compact
+      end
+    end
+
+    # A field for an embed.
+    class Field
+      # @return [String] the title of the field.
+      attr_reader :name
+
+      # @return [String] the content of the field.
+      attr_reader :value
+
+      # @return [true, false] whether the field should be inline.
+      attr_reader :inline
+      alias :inline? :inline
+
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @name = data[:name]
+        @value = data[:value]
+        @inline = data[:inline]
+      end
+
+      # @!visibility private
+      def to_h
+        { name: @name, value: @value, inline: @inline }.compact
+      end
     end
   end
 end
