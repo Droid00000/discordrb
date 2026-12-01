@@ -37,17 +37,19 @@ module Discordrb
     # Delete the cloud attachment. This will prevent it from ever being used.
     # @return [nil]
     def delete
+      return if @unfulfilled
+
       @bot.http.delete_message_attachment(@upload_filename)
+    end
+
+    # @!visibility private
+    def to_h
+      { filename: @filename, uploaded_filename: @upload_filename }
     end
 
     # @!visibility private
     def inspect
       "<CloudAttachment channel_id=#{@channel.id} filename=\"#{@filename}\">"
-    end
-
-    # @!visibility private
-    def to_h
-      failed? ? {} : { filename: @filename, uploaded_filename: @upload_filename }
     end
   end
 end

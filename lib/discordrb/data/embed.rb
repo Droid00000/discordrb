@@ -100,15 +100,13 @@ module Discordrb
         title: @title,
         description: @description,
         url: @url,
-        audio: @audio&.to_h,
         color: @accent_color&.to_i,
         image: @image&.to_h,
         thumbnail: @thumbnail&.to_h,
-        fields: @fields.any? ? @fields.map(&:to_h) : nil,
         footer: @footer&.to_h,
         author: @author&.to_h,
         timestamp: @timestamp&.iso8601,
-        components: @components.any? ? @components.map(&:to_h) : nil
+        fields: @fields.any? ? @fields.map(&:to_h) : nil
       }.compact
     end
 

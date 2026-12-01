@@ -317,10 +317,11 @@ module Discordrb
                         end
 
           files.each_with_index do |hash, index|
+            next if hash.empty?
+
             if (file = hash[:file])
-              if file.is_a?(CloudAttachment)
-                file = file.to_h
-                attachments << file.tap { file[:index] = index } unless file.empty?
+              if file.is_a?(CloudAttachment) && file.succeeded?
+                attachments << file.to_h.tap { file[:index] = index }
                 next
               else
                 content_type = hash.delete(:content_type) || 'application/octet-stream'
