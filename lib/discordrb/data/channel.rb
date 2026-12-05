@@ -145,7 +145,7 @@ module Discordrb
 
       if (member = data[:member])
         member[:id] = @id
-        member[:user_id] = @bot.profile.id
+        member[:user_id] ||= @bot.profile.id
         ensure_thread_member(member)
       end
     end
