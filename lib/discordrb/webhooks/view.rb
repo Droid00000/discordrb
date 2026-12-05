@@ -47,6 +47,7 @@ class Discordrb::Webhooks::View
     # radio_group: 21, (defined in modal.rb)
     # checkbox_group: 22, (defined in modal.rb)
     # checkbox: 23 (defined in modal.rb)
+    collapsible: 24,
     overflow_menu: 25,
     menu_action_item: 26
   }.freeze
@@ -330,6 +331,7 @@ class Discordrb::Webhooks::View
   class OverflowMenuGroupBuilder
     # Create an overflow menu group component.
     # @param label [String, nil] The label of the group.
+    # @yieldparam builder [OverflowMenuGroupBuilder] Yields the initialized overflow menu group component.
     def initialize(label: nil)
       @label = label
       @components = []
@@ -370,6 +372,7 @@ class Discordrb::Webhooks::View
   class OverflowMenuBuilder
     # Create an overflow menu component.
     # @param id [Integer, nil] The unique 32-bit ID of the overflow menu component.
+    # @yieldparam builder [OverflowMenuBuilder] Yields the initialized overflow menu component.
     def initialize(id: nil)
       @id = id
       @groups = []
@@ -452,6 +455,90 @@ class Discordrb::Webhooks::View
     end
   end
 
+  # Sections that can contain hidden components.
+  class CollapsibleBuilder
+    # Create a collapsible component.
+    # @param id [Integer, nil] The unique 32-bit ID of the collapsible component.
+    # @yieldparam builder [CollapsibleBuilder] Yields the initialized collapsible component.
+    def initialize(id: nil)
+      @id = id
+      @items = []
+
+      yield self if block_given?
+    end
+
+    # Add a group to the collapsible component.
+    # @see CollapsibleGroupBuilder#initialize
+    def group(...)
+      @items << CollapsibleGroupBuilder.new(...)
+    end
+
+    # @!visibility private
+    def to_h
+      { type: COMPONENT_TYPES[:collapsible], id: @id, items: @items.map(&:to_h) }.compact
+    end
+  end
+
+  # A grouping of components within a collapsible.
+  class CollapsibleGroupBuilder
+    # Create a collapsible group component.
+    # @param label [String] The label of the group.
+    # @param description [String, nil] The description of the group.
+    # @param expanded [true, false, nil] Whether the group should be open by default.
+    # @yieldparam builder [CollapsibleGroupBuilder] Yields the initialized collapsible group component.
+    def initialize(label:, description: nil, expanded: nil)
+      @label = label
+      @components = []
+      @expanded = expanded
+      @description = description
+
+      yield self if block_given?
+    end
+
+    # Add a row component to the group.
+    # @see RowBuilder#initialize
+    def row(...)
+      @components << RowBuilder.new(...)
+    end
+
+    # Add a file component to the group.
+    # @see FileBuilder#initialize
+    def file(...)
+      @components << FileBuilder.new(...)
+    end
+
+    alias :file_display :file
+
+    # Add a section component to the group.
+    # @see SectionBuilder#initialize
+    def section(...)
+      @components << SectionBuilder.new(...)
+    end
+
+    # Add a separator component to the group.
+    # @see SeparatorBuilder#initialize
+    def separator(...)
+      @components << SeparatorBuilder.new(...)
+    end
+
+    # Add a text display component to the group.
+    # @see TextDisplayBuilder#initialize
+    def text_display(...)
+      @components << TextDisplayBuilder.new(...)
+    end
+
+    # Add a media gallery component to the group.
+    # @see MediaGalleryBuilder#initialize
+    def media_gallery(...)
+      @components << MediaGalleryBuilder.new(...)
+    end
+
+    # @!visibility private
+    def to_h
+      { label: @label, components: @components.map(&:to_h), expanded: @expanded, description: @description }.compact
+    end
+  end
+
   # This builder can be used to construct a container. These are similar to embeds.
   class ContainerBuilder
     # Create a container component.
@@ -493,6 +580,12 @@ class Discordrb::Webhooks::View
     # @see SeparatorBuilder#initialize
     def separator(...)
       @components << SeparatorBuilder.new(...)
+    end
+
+    # Add a collapsible component to the container.
+    # @see CollapsibleBuilder#initialize
+    def collapsible(...)
+      @components << CollapsibleBuilder.new(...)
     end
 
     # Add a text display component to the container.
@@ -570,6 +663,12 @@ class Discordrb::Webhooks::View
   # @see ContainerBuilder#initialize
   def container(...)
     @components << ContainerBuilder.new(...)
+  end
+
+  # Add a collapsible component to the view.
+  # @see CollapsibleBuilder#initialize
+  def collapsible(...)
+    @components << CollapsibleBuilder.new(...)
   end
 
   # Add a text display component to the view.
