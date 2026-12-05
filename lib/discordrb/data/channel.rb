@@ -26,7 +26,9 @@ module Discordrb
       stage: 13,
       directory: 14,
       forum: 15,
-      media: 16
+      media: 16,
+      space: 20,
+      application: 21
     }.freeze
 
     # Mapping of layouts.
@@ -101,6 +103,9 @@ module Discordrb
     # @return [Integer] the duration (in seconds) a user has to wait between sending messages.
     attr_reader :slowmode_rate
 
+    # @return [Integer] the ID of the application associated with the {#application? app channel}.
+    attr_reader :application_id
+
     # @return [Integer, nil] the ID of the most recently sent message, or the most recently created
     #   thread in a forum. May not reference a valid thread or message.
     attr_reader :last_entity_id
@@ -140,7 +145,7 @@ module Discordrb
 
       if (member = data[:member])
         member[:id] = @id
-        member[:user_id] = @bot.profile.id
+        member[:user_id] ||= @bot.profile.id
         ensure_thread_member(member)
       end
     end
@@ -220,12 +225,13 @@ module Discordrb
     # @param connected [true, false, nil] When set to `true`, the members who are currently
     #   connected to the voice or stage channel will be returned instead.
     # @return [Array<Member>] The members who can view the channel, are connected to it, or
-    #   the members who have joined the thread.
+    #   the members who can access the private thread.
+    # @raise [Discordrb::Errors::MissingIntent] If the bot didn't start with the `GUILD_MEMBERS` intent.
     def members(connected: true)
-      return thread_members if thread?
+      return members_thread if thread?
 
       if connected && (voice? || stage?)
-        guild.members.select { |member| member.voice_channel&.id == @id }
+        guild&.members&.select { |member| member.voice_channel == self } || []
       else
         guild&.members&.select { |member| member.can_view_channel?(self) } || []
       end
@@ -357,6 +363,7 @@ module Discordrb
     # @param remove_flags [Symbol, Integer, Array<Symbol, Integer>] The flags to remove from the channel. Mutually exclusive with `flags:`.
     # @param default_thread_slowmode_rate [Integer] The default slowmode rate to set on threads created in the text or forum channel.
     # @param status [String, nil] The status to set for the voice channel; between 1-500 characters, or `nil` to clear the existing status.
+    # @param application [Application, Integer, String, nil] The application that should be associated with the app channel.
     # @param reason [String, nil] The reason to show in the guild's audit log for modifying the channel.
     # @return [nil]
     def modify(
@@ -364,7 +371,7 @@ module Discordrb
       overwrites: :undef, user_limit: :undef, parent: :undef, voice_region: :undef, video_quality_mode: :undef,
       default_auto_archive_duration: :undef, flags: :undef, tags: :undef, default_reaction: :undef, default_sort_order: :undef,
       default_layout: :undef, archived: :undef, locked: :undef, invitable: :undef, auto_archive_duration: :undef, position: :undef,
-      add_flags: :undef, remove_flags: :undef, default_thread_slowmode_rate: :undef, status: :undef, reason: nil
+      add_flags: :undef, remove_flags: :undef, default_thread_slowmode_rate: :undef, status: :undef, application: :undef, reason: nil
     )
       data = {
         name: name,
@@ -388,7 +395,8 @@ module Discordrb
         default_thread_rate_limit_per_user: default_thread_slowmode_rate,
         auto_archive_duration: auto_archive_duration,
         locked: locked,
-        invitable: invitable
+        invitable: invitable,
+        application_id: application == :undef ? application : application&.resolve_id
       }
 
       if tags != :undef && (forum? || media? || thread?)
@@ -478,6 +486,10 @@ module Discordrb
     #   @return [true, false] whether or not the channel is a thread-only channel within a guild.
     # @!method media?
     #   @return [true, false] whether or not the channel is a thread-only channel that only supports gallery view.
+    # @!method space?
+    #   @return [true, false] whether or not the channel is used to power the whiteboard widget for the guild hub.
+    # @!method application?
+    #   @return [true, false] whether or not the channel is for a specific bot using the embedded app SDK within a guild.
     TYPES.each do |name, value|
       define_method("#{name}?") { @type == value }
     end
@@ -1624,6 +1636,7 @@ module Discordrb
       @message_count = new_data[:message_count] || 0
       @voice_region = new_data[:rtc_region]
       @slowmode_rate = new_data[:rate_limit_per_user] || 0
+      @application_id = new_data[:application_id]&.to_i
 
       @last_entity_id = new_data[:last_message_id]&.to_i
       @total_message_count = new_data[:total_message_sent] || 0
@@ -1712,8 +1725,20 @@ module Discordrb
     end
 
     # @!visibility private
+    def members_thread
+      parent = self.parent
+
+      if announcement_thread? || public_thread?
+        guild&.members&.select { |member| member.can_view_channel?(parent) } || []
+      else
+        mods = guild&.members&.select { |member| member.can_manage_threads?(parent) }
+        (mods || []).concat(thread_members.map(&:member))
+      end
+    end
+
+    # @!visibility private
     def inspect
-      "<Channel id=#{@id} type=#{@type} guild_id=#{@guild_id || 'nil'}>"
+      "<Channel id=#{@id} type=#{@type} flags=#{@flags} guild_id=#{@guild_id || 'nil'}>"
     end
 
     private

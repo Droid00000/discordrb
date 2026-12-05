@@ -525,6 +525,8 @@ module Discordrb
           item.groups.flat_map(&:components)
         when Components::Section
           flatten_components([item.accessory])
+        when Components::Collapsible
+          flatten_components(item.groups.flat_map(&:components))
         else
           item.respond_to?(:custom_id) ? item : nil
         end

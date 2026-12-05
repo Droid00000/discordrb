@@ -578,12 +578,14 @@ module Discordrb
 
     # Get the bot accounts that are in the guild.
     # @return [Array<Member>] An array of all the bot accounts on the guild.
+    # @raise [Discordrb::Errors::MissingIntent] If the bot didn't start with the `GUILD_MEMBERS` intent.
     def bot_members
       members.select(&:bot_account?)
     end
 
     # Get the user accounts that are in the guild.
     # @return [Array<Member>] An array of all the user accounts on the guild.
+    # @raise [Discordrb::Errors::MissingIntent] If the bot didn't start with the `GUILD_MEMBERS` intent.
     def non_bot_members
       members.reject(&:bot_account?)
     end
@@ -657,7 +659,7 @@ module Discordrb
 
     # Get a list of all of the members that are in the guild.
     # @return [Array<Member>] An array of all of the members that are in the guild.
-    # @raise [Discordrb::Errors::MissingGatewayIntent] If the bot was started without the `:guild_members` intent.
+    # @raise [Discordrb::Errors::MissingIntent] If the bot didn't start with the `GUILD_MEMBERS` intent.
     def members
       return @members.values if @chunked
 
@@ -665,7 +667,7 @@ module Discordrb
 
       # If the GUILD_MEMBERS intent isn't set, the gateway won't respond when we ask for members.
       if @bot.gateway.intents.nobits?(INTENTS[:guild_members])
-        raise Discordrb::Errors::MissingGatewayIntent, 'The :guild_members intent is required to get guild members'
+        raise Discordrb::Errors::MissingIntent, 'The :guild_members intent is required to get guild members'
       end
 
       @bot.request_guild_member_chunks(@id)

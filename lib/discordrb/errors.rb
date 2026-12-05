@@ -24,7 +24,7 @@ module Discordrb
     class GatewayRequired < RuntimeError; end
 
     # Raised for operations that require a gateway intent that was not enabled.
-    class MissingGatewayIntent < RuntimeError; end
+    class MissingIntent < RuntimeError; end
 
     # Raised when the bot can't do something because its permissions on the guild are insufficient.
     class NoPermission < RuntimeError
@@ -32,12 +32,17 @@ module Discordrb
       attr_reader :code
 
       # @return [String, Hash, nil] The error message(s) that was encountered.
-      attr_reader :message
+      attr_reader :raw_message
 
       # @!visibility private
       def initialize(data = nil)
         @code = data ? data[:code] : nil
-        @message = data ? data[:message] : nil
+        @raw_message = data ? data[:message] : nil
+      end
+
+      # @!visibility private
+      def message
+        @code ? "#{@code}: #{@raw_message}" : super
       end
     end
 
@@ -49,50 +54,69 @@ module Discordrb
       # @return [Integer] the error code.
       attr_reader :code
 
-      # @return [Array<String>] the more precise errors.
-      attr_reader :errors
+      # @return [Array<Object>] the more precise errors.
+      attr_reader :raw_errors
 
-      # @return [String, nil] the error's represented message.
-      attr_reader :message
+      # @return [String, nil] the error's exact message.
+      attr_reader :raw_message
 
       # @!visibility private
       def initialize(data)
         @raw = data
         @code = data[:code] || 0
-        @message = data[:message]
-        @errors = data[:errors] ? flatten_errors(data[:errors]) : []
+        @raw_message = data[:message]
+        @raw_errors = data[:errors] || []
       end
 
-      # @return [String] A message including the message and flattened errors.
-      def full_message(*)
-        error_list = @errors.collect { |err| "\t- #{err}" }
+      # @!visibility private
+      def message
+        items = if @raw_errors.one? && !@raw_errors[0][:_errors]
+                  nil
+                elsif @raw_errors.any?
+                  flatten_errors(@raw_errors)
+                else
+                  []
+                end
 
-        "#{@message}\n#{error_list.join("\n")}"
+        if items.nil? && @raw_errors.one? && !@raw_errors[0][:_errors]
+          "#{@raw_message} - #{@raw_errors[0][:message]}"
+        elsif @raw_errors.empty?
+          "#{@raw_code}: #{@raw_message}"
+        elsif @code.nil? || @code == 50_035
+          "#{@raw_message}\n#{items.map { |error| "\t- #{error}" }.join("\n")}"
+        else
+          "#{@code}: #{@raw_message}\n#{items.map { |error| "\t- #{error}" }.join("\n")}"
+        end
       end
 
       private
 
       # @!visibility private
-      # Flattens errors into a more easily read format.
-      # @example Flattening errors of a bad field
-      #   flatten_errors(data[:errors])
+      # @example Flattening errors.
+      #   flatten_errors(data['errors'])
       #   # => ["embed.fields[0].name: This field is required", "embed.fields[0].value: This field is required"]
-      def flatten_errors(err, prev_key = nil)
-        err.collect do |key, sub_err|
-          if prev_key
-            key = /\A\d+\Z/.match?(key) ? "#{prev_key}[#{key}]" : "#{prev_key}.#{key}"
+      def flatten_errors(errors, previous_key = nil)
+        list = errors.map do |key, sub_error|
+          key = key.to_s
+
+          if previous_key
+            key = if /\A\d+\Z/.match?(key)
+                    "#{previous_key}[#{key}]"
+                  else
+                    "#{previous_key}.#{key}"
+                  end
           end
 
-          if (errs = sub_err[:_errors])
-            "#{key}: #{errs.map { |e| e[:message] }.join(' ')}"
-          elsif sub_err[:message] || sub_err[:code]
-            "#{"#{sub_err[:code]}: " if sub_err[:code]}#{err_msg}"
-          elsif sub_err.is_a? String
-            sub_err
+          if (items = sub_error[:_errors])
+            "#{key}: #{items.map { |item| item[:message] }.join(' ')}"
+          elsif sub_error.is_a?(String)
+            sub_error
           else
-            flatten_errors(sub_err, key)
+            flatten_errors(sub_error, key)
           end
-        end.flatten
+        end
+
+        list.tap(&:flatten!)
       end
     end
   end

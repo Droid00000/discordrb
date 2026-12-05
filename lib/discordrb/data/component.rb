@@ -15,7 +15,7 @@ module Discordrb
         Button.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:string_select], Webhooks::View::COMPONENT_TYPES[:user_select], Webhooks::View::COMPONENT_TYPES[:role_select], Webhooks::View::COMPONENT_TYPES[:mentionable_select], Webhooks::View::COMPONENT_TYPES[:channel_select]
         SelectMenu.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:text_input]
+      when Webhooks::View::COMPONENT_TYPES[:text_input]
         TextInput.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:section]
         Section.new(data, bot)
@@ -31,20 +31,22 @@ module Discordrb
         Separator.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:container]
         Container.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:label]
+      when Webhooks::View::COMPONENT_TYPES[:label]
         Label.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:file_upload]
+      when Webhooks::View::COMPONENT_TYPES[:file_upload]
         FileUpload.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:radio_group]
+      when Webhooks::View::COMPONENT_TYPES[:radio_group]
         RadioGroup.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:checkbox_group]
+      when Webhooks::View::COMPONENT_TYPES[:checkbox_group]
         CheckboxGroup.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:checkbox]
+      when Webhooks::View::COMPONENT_TYPES[:checkbox]
         Checkbox.new(data, bot)
+      when Webhooks::View::COMPONENT_TYPES[:collapsible]
+        Collapsible.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:overflow_menu]
         OverflowMenu.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:menu_action_item]
-        OverflowMenuGroup::Item.new(data, bot)
+        OverflowMenu::Item.new(data, bot)
       end
     end
 
@@ -694,40 +696,40 @@ module Discordrb
       # @return [Integer] the numeric identifier of the overflow menu.
       attr_reader :id
 
-      # @return [Array<OverflowMenuGroup>] the groups within the overflow menu.
+      # @return [Array<OverflowMenu::Group>] the groups within the overflow menu.
       attr_reader :groups
 
       # @!visibility private
       def initialize(data, bot)
         @bot = bot
         @id = data[:id]
-        @groups = data[:groups].map { |group| OverflowMenuGroup.new(group, @bot) }
+        @groups = data[:groups].map { |group| Group.new(group, @bot) }
       end
 
       # @!visibility private
       def to_h
         { id: @id, type: TYPES[:overflow_menu], groups: @groups.map(&:to_h) }
       end
-    end
 
-    # A grouping of one or more menu items.
-    class OverflowMenuGroup
-      # @return [String, nil] the label of the overflow menu group.
-      attr_reader :label
+      # A grouping of one or more menu items.
+      class OverflowMenuGroup
+        # @return [String, nil] the label of the overflow menu group.
+        attr_reader :label
 
-      # @return [Array<Item>] the action items within the overflow menu group.
-      attr_reader :components
+        # @return [Array<Item>] the action items within the overflow menu group.
+        attr_reader :components
 
-      # @!visibility private
-      def initialize(data, bot)
-        @bot = bot
-        @label = data[:label]
-        @components = data[:components].filter_map { |component| Components.from_data(component, @bot) }
-      end
+        # @!visibility private
+        def initialize(data, bot)
+          @bot = bot
+          @label = data[:label]
+          @components = data[:components].filter_map { |component| Components.from_data(component, @bot) }
+        end
 
-      # @!visibility private
-      def to_h
-        { label: @label, components: @components.map(&:to_h) }.compact
+        # @!visibility private
+        def to_h
+          { label: @label, components: @components.map(&:to_h) }.compact
+        end
       end
 
       # A single item within an overflow menu.
@@ -783,6 +785,58 @@ module Discordrb
         # @!visibility private
         def to_h
           { id: @id, url: @url, label: @label, style: @style, emoji: @emoji&.to_h, disabled: @disabled, custom_id: @custom_id, description: @description }.compact
+        end
+      end
+    end
+
+    # A cheveron containing groups of components.
+    class Collapsible
+      # @return [Integer] the numeric identifier of the collapsible.
+      attr_reader :id
+
+      # @return [Array<Collapsible::Group>] the groups within the collapsible.
+      attr_reader :groups
+
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @id = data[:id]
+        @groups = data[:groups].map { |group| Group.new(group, @bot) }
+      end
+
+      # @!visibility private
+      def to_h
+        { id: @id, items: @groups }
+      end
+
+      # A cheveron containing one or more components.
+      class Group
+        # @return [String] the label of the collapsible group.
+        attr_reader :label
+
+        # @return [true, false] whether or not the components within the
+        #   collapsible group are expanded/displayed by default.
+        attr_reader :expanded
+        alias :expanded? :expanded
+
+        # @return [Array<Item>] the components within the collapsible group.
+        attr_reader :components
+
+        # @return [String, nil] the optional description of the collapsible group.
+        attr_reader :description
+
+        # @!visibility private
+        def initialize(data, bot)
+          @bot = bot
+          @label = data[:label]
+          @expanded = data[:expanded]
+          @description = data[:description]
+          @components = data[:components].filter_map { |component| Components.from_data(component, @bot) }
+        end
+
+        # @!visibility private
+        def to_h
+          { label: @label, components: @components.map(&:to_h) }
         end
       end
     end
