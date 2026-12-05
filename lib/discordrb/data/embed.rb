@@ -50,7 +50,7 @@ module Discordrb
     # @return [Time, nil] the timestamp associated with the embed.
     attr_reader :timestamp
 
-    # @return [Array<Component>] the components that will be used to
+    # @return [Array<Components>] the components that will be used to
     #   render the embed.
     attr_reader :components
 

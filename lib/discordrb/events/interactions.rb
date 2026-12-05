@@ -115,9 +115,9 @@ module Discordrb::Events
       @interaction.defer_update
     end
 
-    # @see Interaction#get_component
-    def get_component(...)
-      @interaction.get_component(...)
+    # @see Interaction#find_component
+    def find_component(...)
+      @interaction.find_component(...)
     end
 
     private
@@ -447,14 +447,14 @@ module Discordrb::Events
     # @param custom_id [String] The custom ID of the component to look for.
     # @return [String, nil] The selected value for the component.
     def value(custom_id)
-      get_component(custom_id)&.value
+      find_component(custom_id)&.value
     end
 
     # Get the selected values from a select menu or file upload component.
     # @param custom_id [String] The custom ID of the component to look for.
     # @return [Array<String>, nil] The values that were chosen for the component.
     def values(custom_id)
-      get_component(custom_id)&.values
+      find_component(custom_id)&.values
     end
 
     # Get the attachments that a user uploaded in this modal.

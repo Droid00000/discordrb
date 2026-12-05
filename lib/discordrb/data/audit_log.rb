@@ -48,12 +48,11 @@ module Discordrb
       #   @return [Hash<Integer => ApplicationCommand>] a mapping of application command IDs to application commands.
       names.each do |name|
         define_method(name) do
-          ivar_name = :"@#{name}"
-          data = instance_variable_get(ivar_name)
+          data = instance_variable_get(:"@#{name}")
           return data if data
 
           self.__send__(:"process_#{name}")
-          instance_variable_get(ivar_name)
+          instance_variable_get(:"@#{name}")
         end
       end
 
@@ -341,11 +340,11 @@ module Discordrb
 
       # @return [true, false] if the new value was set to `nil`.
       attr_reader :to_nil
-      alias to_nil? to_nil
+      alias :to_nil? :to_nil
 
       # @return [true, false] if the old value was previously `nil`.
       attr_reader :from_nil
-      alias from_nil? from_nil
+      alias :from_nil? :from_nil
 
       # @!visibility private
       def initialize(data, bot)

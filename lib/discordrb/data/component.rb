@@ -15,7 +15,7 @@ module Discordrb
         Button.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:string_select], Webhooks::View::COMPONENT_TYPES[:user_select], Webhooks::View::COMPONENT_TYPES[:role_select], Webhooks::View::COMPONENT_TYPES[:mentionable_select], Webhooks::View::COMPONENT_TYPES[:channel_select]
         SelectMenu.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:text_input]
+      when Webhooks::View::COMPONENT_TYPES[:text_input]
         TextInput.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:section]
         Section.new(data, bot)
@@ -31,20 +31,24 @@ module Discordrb
         Separator.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:container]
         Container.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:label]
+      when Webhooks::View::COMPONENT_TYPES[:label]
         Label.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:file_upload]
+      when Webhooks::View::COMPONENT_TYPES[:file_upload]
         FileUpload.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:radio_group]
+      when Webhooks::View::COMPONENT_TYPES[:radio_group]
         RadioGroup.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:checkbox_group]
+      when Webhooks::View::COMPONENT_TYPES[:checkbox_group]
         CheckboxGroup.new(data, bot)
-      when Webhooks::Modal::COMPONENT_TYPES[:checkbox]
+      when Webhooks::View::COMPONENT_TYPES[:checkbox]
         Checkbox.new(data, bot)
+      when Webhooks::View::COMPONENT_TYPES[:collapsible]
+        Collapsible.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:overflow_menu]
         OverflowMenu.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:menu_action_item]
-        OverflowMenuGroup::Item.new(data, bot)
+        OverflowMenu::Item.new(data, bot)
+      when Webhooks::View::COMPONENT_TYPES[:color_picker]
+        ColorPicker.new(data, bot)
       end
     end
 
@@ -55,7 +59,7 @@ module Discordrb
       # @return [Integer] the numeric identifier of the action row.
       attr_reader :id
 
-      # @return [Array<Component>] the components contained within the action row.
+      # @return [Array<Components>] the components contained within the action row.
       attr_reader :components
 
       # @!visibility private
@@ -96,7 +100,7 @@ module Discordrb
 
       # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:action_row], components: @components.map(&:to_h), **@modified_data }.compact
+        { id: @id, type: TYPES[:action_row], components: @components.map(&:to_h) }.compact
       end
     end
 
@@ -237,11 +241,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: @type, custom_id: @custom_id, max_values: @max_values, min_values: @min_values, placeholder: @placeholder, options: @options.map(&:to_h), **@modified_data }.compact
+        { id: @id, type: @type, custom_id: @custom_id, max_values: @max_values, min_values: @min_values, placeholder: @placeholder, options: @options.map(&:to_h) }.compact
       end
     end
 
@@ -270,10 +271,10 @@ module Discordrb
       # @return [Integer] the numeric identifier of the section.
       attr_reader :id
 
-      # @return [Component] the contextual accessory of the section.
+      # @return [Components] the contextual accessory of the section.
       attr_reader :accessory
 
-      # @return [Array<Component>] the child components of the section.
+      # @return [Array<Components>] the child components of the section.
       attr_reader :components
 
       # @!visibility private
@@ -285,11 +286,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:section], accessory: @accessory.to_h, components: @components.map(&:to_h), **@modified_data }
+        { id: @id, type: TYPES[:section], accessory: @accessory.to_h, components: @components.map(&:to_h) }
       end
     end
 
@@ -309,11 +307,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:text_display], content: @content, **@modified_data }
+        { id: @id, type: TYPES[:text_display], content: @content }
       end
     end
 
@@ -321,6 +316,9 @@ module Discordrb
     class Thumbnail
       # @return [Integer] the numeric identifier of the thumbnail.
       attr_reader :id
+
+      # @return [Integer] the size used to display the thumbnail image.
+      attr_reader :size
 
       # @return [MediaItem] the unfurled media content of the thumbnail.
       attr_reader :media
@@ -337,6 +335,7 @@ module Discordrb
       def initialize(data, bot)
         @bot = bot
         @id = data[:id]
+        @size = data[:size] || 0
         @spoiler = data[:spoiler]
         @description = data[:description]
         @media = MediaItem.new(data[:media], @bot)
@@ -344,7 +343,7 @@ module Discordrb
 
       # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:thumbnail], media: @media.to_h, spoiler: @spoiler, description: @description }.compact
+        { id: @id, type: TYPES[:thumbnail], media: @media.to_h, spoiler: @spoiler, size: @size, description: @description }.compact
       end
     end
 
@@ -418,11 +417,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:separator], divider: @divider, spacing: @spacing, **@modified_data }.compact
+        { id: @id, type: TYPES[:separator], divider: @divider, spacing: @spacing }.compact
       end
     end
 
@@ -440,7 +436,7 @@ module Discordrb
       attr_reader :spoiler
       alias spoiler? spoiler
 
-      # @return [Array<Component>] the child components of the container.
+      # @return [Array<Components>] the child components of the container.
       attr_reader :components
 
       # @!visibility private
@@ -466,11 +462,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:container], spoiler: @spoiler, accent_color: @color&.to_i, components: @components.map(&:to_h), **@modified_data }.compact
+        { id: @id, type: TYPES[:container], spoiler: @spoiler, accent_color: @color&.to_i, components: @components.map(&:to_h) }.compact
       end
     end
 
@@ -597,7 +590,7 @@ module Discordrb
       # @return [Integer] the numeric identifier of the label.
       attr_reader :id
 
-      # @return [Component] the interactive component of the label.
+      # @return [Components] the interactive component of the label.
       attr_reader :component
 
       # @!visibility private
@@ -689,45 +682,65 @@ module Discordrb
       end
     end
 
+    # A hexadecimal color picker.
+    class ColorPicker
+      # @return [Integer] the numeric identifier of the color picker.
+      attr_reader :id
+
+      # @return [Color, nil] the color that the user selected, or `nil`.
+      attr_reader :value
+
+      # @return [String] the developer-defined identifier of the color picker.
+      attr_reader :custom_id
+
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @id = data[:id]
+        @custom_id = data[:custom_id]
+        @value = Color.new(data[:value]) if data[:value]
+      end
+    end
+
     # A button with grouped menu items.
     class OverflowMenu
       # @return [Integer] the numeric identifier of the overflow menu.
       attr_reader :id
 
-      # @return [Array<OverflowMenuGroup>] the groups within the overflow menu.
+      # @return [Array<OverflowMenu::Group>] the groups within the overflow menu.
       attr_reader :groups
 
       # @!visibility private
       def initialize(data, bot)
         @bot = bot
         @id = data[:id]
-        @groups = data[:groups].map { |group| OverflowMenuGroup.new(group, @bot) }
+        @groups = data[:groups].map { |group| Group.new(group, @bot) }
       end
 
       # @!visibility private
       def to_h
         { id: @id, type: TYPES[:overflow_menu], groups: @groups.map(&:to_h) }
       end
-    end
 
-    # A grouping of one or more menu items.
-    class OverflowMenuGroup
-      # @return [String, nil] the label of the overflow menu group.
-      attr_reader :label
+      # A grouping of one or more menu items.
+      class Group
+        # @return [String, nil] the label of the overflow menu group.
+        attr_reader :label
 
-      # @return [Array<Item>] the action items within the overflow menu group.
-      attr_reader :components
+        # @return [Array<Item>] the action items within the overflow menu group.
+        attr_reader :components
 
-      # @!visibility private
-      def initialize(data, bot)
-        @bot = bot
-        @label = data[:label]
-        @components = data[:components].filter_map { |component| Components.from_data(component, @bot) }
-      end
+        # @!visibility private
+        def initialize(data, bot)
+          @bot = bot
+          @label = data[:label]
+          @components = data[:components].filter_map { |component| Components.from_data(component, @bot) }
+        end
 
-      # @!visibility private
-      def to_h
-        { label: @label, components: @components.map(&:to_h) }.compact
+        # @!visibility private
+        def to_h
+          { label: @label, components: @components.map(&:to_h) }.compact
+        end
       end
 
       # A single item within an overflow menu.
@@ -776,13 +789,67 @@ module Discordrb
         #   @return [true, false] whether or not the style of the menu item is `:danger`.
         # @!method default?
         #   @return [true, false] whether or not the style of the menu item is `:default`.
-        Webhooks::View::MENU_ACTION_ITEM_STYLES.each do |name, value|
+        Webhooks::View::MENU_ITEM_STYLES.each do |name, value|
           define_method("#{name}?") { @style == value }
+        end
+
+        attr_writer :modified_data
+
+        # @!visibility private
+        def to_h
+          { id: @id, type: TYPES[:menu_action_item], url: @url, label: @label, style: @style, emoji: @emoji&.to_h, disabled: @disabled, custom_id: @custom_id, description: @description, **@modified_data }.compact
+        end
+      end
+    end
+
+    # A cheveron containing groups of components.
+    class Collapsible
+      # @return [Integer] the numeric identifier of the collapsible.
+      attr_reader :id
+
+      # @return [Array<Collapsible::Group>] the groups within the collapsible.
+      attr_reader :groups
+
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @id = data[:id]
+        @groups = data[:items].map { |group| Group.new(group, @bot) }
+      end
+
+      # @!visibility private
+      def to_h
+        { id: @id, type: TYPES[:collapsible], items: @groups }
+      end
+
+      # A cheveron containing one or more components.
+      class Group
+        # @return [String] the label of the collapsible group.
+        attr_reader :label
+
+        # @return [true, false] whether or not the components within the
+        #   collapsible group are expanded/displayed by default.
+        attr_reader :expanded
+        alias :expanded? :expanded
+
+        # @return [Array<Components>] the components within the collapsible group.
+        attr_reader :components
+
+        # @return [String, nil] the optional description of the collapsible group.
+        attr_reader :description
+
+        # @!visibility private
+        def initialize(data, bot)
+          @bot = bot
+          @label = data[:label]
+          @expanded = data[:expanded]
+          @description = data[:description]
+          @components = data[:components].filter_map { |component| Components.from_data(component, @bot) }
         end
 
         # @!visibility private
         def to_h
-          { id: @id, url: @url, label: @label, style: @style, emoji: @emoji&.to_h, disabled: @disabled, custom_id: @custom_id, description: @description }.compact
+          { label: @label, components: @components.map(&:to_h) }
         end
       end
     end

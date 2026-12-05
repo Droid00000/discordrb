@@ -27,7 +27,7 @@ module Discordrb
     # @return [Array<User>] the users that were mentioned in the message snapshot.
     attr_reader :mentions
 
-    # @return [Array<Component>] the interaction components associated with the message snapshot.
+    # @return [Array<Components>] the interaction components associated with the message snapshot.
     attr_reader :components
 
     # @return [Array<Sticker::Item>] the stickers included in the message snapshot.

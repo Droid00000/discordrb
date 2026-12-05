@@ -27,26 +27,6 @@ module Discordrb
   # This module provides the functionality required for events and awaits. It is separated
   #   from the {Bot} class so users can make their own container modules and include them.
   module EventContainer
-    # This **event** is raised whenever a message is created in a channel.
-    # @param attributes [Hash] The event's attributes.
-    # @option attributes [String, Regexp] :start_with Matches the string the message starts with.
-    # @option attributes [String, Regexp] :end_with Matches the string the message ends with.
-    # @option attributes [String, Regexp] :contains Matches a string the message contains.
-    # @option attributes [String, Integer, Channel] :in Matches the channel the message was sent in.
-    # @option attributes [String, Integer, User] :from Matches the user that sent the message.
-    # @option attributes [String] :content Exactly matches the entire content of the message.
-    # @option attributes [Time] :after Matches a time after the time the message was sent at.
-    # @option attributes [Time] :before Matches a time before the time the message was sent at.
-    # @option attributes [Boolean] :private Matches whether or not the channel is private.
-    # @option attributes [Integer, String, Symbol] :type Matches the type of the message that was sent.
-    # @option attributes [Guild, Integer, String] :guild Matches the guild the message was sent in.
-    # @yield The block is executed when the event is raised.
-    # @yieldparam event [MessageEvent] The event that was raised.
-    # @return [MessageEventHandler] the event handler that was registered.
-    def message(attributes = {}, &block)
-      register_event(MessageEvent, attributes, block)
-    end
-
     # This **event** is raised whenever the bot is initialized READY (guilds and channels) have
     #   finished loading. It's the recommended way to do things when the bot has finished starting up.
     # @param attributes [Hash] Event attributes, none in this particular case
@@ -89,6 +69,28 @@ module Discordrb
     def typing(attributes = {}, &block)
       register_event(TypingStartEvent, attributes, block)
     end
+
+    # This **event** is raised whenever a message is created in a channel.
+    # @param attributes [Hash] The event's attributes.
+    # @option attributes [String, Regexp] :start_with Matches the string the message starts with.
+    # @option attributes [String, Regexp] :end_with Matches the string the message ends with.
+    # @option attributes [String, Regexp] :contains Matches a string the message contains.
+    # @option attributes [String, Integer, Channel] :in Matches the channel the message was sent in.
+    # @option attributes [String, Integer, User] :from Matches the user that sent the message.
+    # @option attributes [String] :content Exactly matches the entire content of the message.
+    # @option attributes [Time] :after Matches a time after the time the message was sent at.
+    # @option attributes [Time] :before Matches a time before the time the message was sent at.
+    # @option attributes [Boolean] :private Matches whether or not the channel is private.
+    # @option attributes [Integer, String, Symbol] :type Matches the type of the message that was sent.
+    # @option attributes [Guild, Integer, String] :guild Matches the guild the message was sent in.
+    # @yield The block is executed when the event is raised.
+    # @yieldparam event [MessageEvent] The event that was raised.
+    # @return [MessageEventHandler] the event handler that was registered.
+    def message(attributes = {}, &block)
+      register_event(MessageEvent, attributes, block)
+    end
+
+    alias :message_create :message
 
     # This **event** is raised whenever a message is deleted in a channel.
     # @param attributes [Hash] The event's attributes.
@@ -602,10 +604,10 @@ module Discordrb
     # This **event** is raised whenever a modal is submitted.
     # @param attributes [Hash] The event's attributes.
     # @option attributes [String, Regexp] :custom_id A custom_id to match against.
-    # @option attributes [String, Integer, Message] :message The message to filter for.
-    # @option attributes [String, Integer, Guild, nil] :guild The guild where this event was created. `nil` for DM channels.
-    # @option attributes [String, Integer, Channel] :channel The channel where this event was created.
-    # @option attributes [String, Integer, User] :user The user that triggered this event.
+    # @option attributes [String, Integer, Message] :message A message to match against.
+    # @option attributes [String, Integer, Guild, nil] :guild A guild to match against.
+    # @option attributes [String, Integer, Channel] :channel A channel to match against.
+    # @option attributes [String, Integer, User] :user A user to match against.
     # @yield The block is executed when the event is raised.
     # @yieldparam event [ModalSubmitEvent] The event that was raised.
     # @return [ModalSubmitEventHandler] The event handler that was registered.

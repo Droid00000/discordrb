@@ -185,11 +185,15 @@ module Discordrb
       tertiary = (tertiary_colour == :undef ? tertiary_color : tertiary_colour)
       secondary = (secondary_colour == :undef ? secondary_color : secondary_colour)
 
+      color = (color == :undef ? Color.parse(color) : color)
+      tertiary = (tertiary == :undef ? Color.parse(tertiary) : tertiary)
+      secondary = (secondary == :undef ? Color.parse(secondary) : secondary)
+
       if color != :undef || secondary != :undef || tertiary != :undef
         data[:colors] = {
-          primary_color: (color == :undef ? @color : color)&.to_i,
-          tertiary_color: (tertiary == :undef ? @tertiary_color : tertiary)&.to_i,
-          secondary_color: (secondary == :undef ? @secondary_color : secondary)&.to_i
+          primary_color: (color == :undef ? @color.to_i : color),
+          tertiary_color: (tertiary == :undef ? @tertiary_color&.to_i : tertiary),
+          secondary_color: (secondary == :undef ? @secondary_color&.to_i : secondary)
         }
       end
 

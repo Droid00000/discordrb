@@ -1,14 +1,12 @@
 # frozen_string_literal: true
 
-require 'discordrb/webhooks'
-
 module Discordrb
   # Base class for interaction objects.
   class Interaction
     include Snowflake
 
     # Interaction types.
-    # @see https://discord.com/developers/docs/interactions/slash-commands#interaction-interactiontype
+    # @see https://discord.com/developers/interactions/receiving-and-responding#interaction-object-interaction-type
     TYPES = {
       ping: 1,
       command: 2,
@@ -18,7 +16,7 @@ module Discordrb
     }.freeze
 
     # Interaction response types.
-    # @see https://discord.com/developers/docs/interactions/slash-commands#interaction-response-interactioncallbacktype
+    # @see https://discord.com/developers/interactions/receiving-and-responding#interaction-response-object-interaction-callback-type
     CALLBACK_TYPES = {
       pong: 1,
       channel_message: 4,
@@ -38,7 +36,7 @@ module Discordrb
     }.freeze
 
     # Application integration types.
-    # @see https://discord.com/developers/docs/resources/application#application-object-application-integration-types
+    # @see https://discord.com/developers/resources/application#application-object-application-integration-types
     INTEGRATION_TYPES = {
       guild: 0,
       user: 1
@@ -75,7 +73,7 @@ module Discordrb
     # @return [Interactions::Message, nil] the message associated with the interaction.
     attr_reader :message
 
-    # @return [Array<ActionRow>] the modal components associated with the interaction.
+    # @return [Array<Components>] the modal components associated with the interaction.
     attr_reader :components
 
     # @return [Permissions] the permissions that the application has where the interaction originates from.
@@ -104,6 +102,7 @@ module Discordrb
       @type = data[:type]
       @message = Interactions::Message.new(data[:message], @bot, self) if data[:message]
       @data = data[:data]
+      @component_mapping = nil
       @guild_id = data[:guild_id]&.to_i
       @guild = @guild_id ? @bot.guilds[@guild_id] : nil
       @channel_id = data[:channel_id]&.to_i
@@ -127,337 +126,375 @@ module Discordrb
       @integration_owners = data[:authorizing_integration_owners]&.tap { |hash| hash.transform_values!(&:to_i) }
     end
 
-    # Respond to the creation of this interaction. An interaction must be responded to or deferred,
-    # The response may be modified with {Interaction#edit_response} or deleted with {Interaction#delete_response}.
-    # Further messages can be sent with {Interaction#send_message}.
-    # @param content [String] The content of the message.
-    # @param tts [true, false]
-    # @param embeds [Array<Hash, Webhooks::Embed>] The embeds for the message.
-    # @param allowed_mentions [Hash, AllowedMentions] Mentions that can ping on this message.
-    # @param flags [Integer] Message flags.
-    # @param ephemeral [true, false] Whether this message should only be visible to the interaction initiator.
-    # @param components [Array<#to_h>] An array of components.
-    # @param attachments [Array<File, CloudAttachment>] Files that can be referenced in embeds and components via `attachment://file.png`.
-    # @param has_components [true, false] Whether this message includes any V2 components. Enabling this disables sending content, polls, and embeds.
-    # @param poll [Hash, Poll::Builder, Poll, nil] The poll that should be attached to this message.
-    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the method overwrite builder data.
-    # @yieldparam view [Webhooks::View] A builder for creating interaction components.
-    # @return [Interactions::Message] The message that was created.
-    def respond(content: nil, tts: nil, embeds: nil, allowed_mentions: nil, flags: 0, ephemeral: nil, components: nil, attachments: nil, has_components: false, poll: nil)
-      flags |= Message::FLAGS[:ephemeral] if ephemeral
-      flags |= Message::FLAGS[:uikit_components] if has_components
+    # ########  ######## ######## ######## ########
+    # ##     ## ##       ##       ##       ##     ##
+    # ##     ## ##       ##       ##       ##     ##
+    # ##     ## ######   ######   ######   ########
+    # ##     ## ##       ##       ##       ##   ##
+    # ##     ## ##       ##       ##       ##    ##
+    # ########  ######## ##       ######## ##     ##
 
-      if block_given?
-        builder = Discordrb::Webhooks::Builder.new
-        view = Discordrb::Webhooks::View.new
+    # @!group Deferring
 
-        prepare_builder(builder, content, embeds, allowed_mentions, poll)
-        yield(builder, view)
-        data = builder.to_json_hash
-      else
-        data = {
-          content: content,
-          embeds: embeds&.map(&:to_h),
-          allowed_mentions: allowed_mentions&.to_h,
-          poll: poll&.to_h
-        }
-      end
-
-      callback = {
-        with_response: true,
-        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } },
-        type: CALLBACK_TYPES[:channel_message],
-        data: {
-          tts: tts,
-          content: data[:content],
-          embeds: data[:embeds],
-          allowed_mentions: data[:allowed_mentions],
-          flags: flags,
-          components: components&.to_a || view&.to_a,
-          poll: data[:poll],
-          attachments: attachments&.any? ? [] : nil
-        }.compact
-      }
-
-      response = @bot.http.create_interaction_response(@id, @token, **callback)
-      Interactions::Message.new(response[:resource][:message], @bot, self)
+    # Defer the component interaction. This is similar to {#defer}, with the main differences being that this method
+    #   can only be used for interactions that originate from a component, or for a modal that was triggered by a component.
+    #   Additionally, the user does not see any kind of loading or "thinking" state when this method is utilized.
+    # @return [nil]
+    def defer_update
+      @bot.http.create_interaction_response(@id, @token, type: CALLBACK_TYPES[:deferred_update])
+      nil
     end
 
-    # Defer an interaction, setting a temporary response that can be later overriden by {Interaction#send_message}.
-    # This method is used when you want to use a single message for your response but require additional processing time, or to simply ack
-    # an interaction so an error is not displayed.
-    # @param flags [Integer] Message flags.
-    # @param ephemeral [true, false] Whether this message should only be visible to the interaction initiator.
+    # Defer the interaction. This will show a `#{bot_name} is thinking...` message on Discord and give you 15
+    #   minutes to {#edit_response respond} to the interaction. Note that if you use this method, you will no longer
+    #   be able to respond to the interaction by {#show_modal displaying a modal} due to a Discord limitation.
+    # @param flags [Integer, nil] The flags to set for the interaction response. Only `:ephemeral` (**1 << 6**), is supported.
+    # @param ephemeral [true, false, nil] Whether the interaction response should only be visible to the invoking user.
     # @return [nil]
-    def defer(flags: 0, ephemeral: true)
-      flags |= Message::FLAGS[:ephemeral] if ephemeral
+    def defer(flags: nil, ephemeral: true)
+      flags = ((flags || 0) | Message::FLAGS[:ephemeral]) if ephemeral
 
       @bot.http.create_interaction_response(@id, @token, type: CALLBACK_TYPES[:deferred_message], data: { flags: flags })
       nil
     end
 
-    # Defer an update to an interaction. This is can only currently used by Button interactions.
-    def defer_update
-      @bot.http.create_interaction_response(@id, @token, type: CALLBACK_TYPES[:deferred_update])
-    end
+    # @!endgroup
 
-    # Create a modal as a response.
-    # @param title [String] The title of the modal being shown.
-    # @param custom_id [String] The custom_id used to identify the modal and store data.
-    # @param components [Array<Component, Hash>, nil] An array of components. These can be defined through the block as well.
-    # @yieldparam [Discordrb::Webhooks::Modal] A builder for the modal's components.
+    # ########  ########  ######  ########   #######  ##    ## ########
+    # ##     ## ##       ##    ## ##     ## ##     ## ###   ## ##     ##
+    # ##     ## ##       ##       ##     ## ##     ## ####  ## ##     ##
+    # ########  ######    ######  ########  ##     ## ## ## ## ##     ##
+    # ##   ##   ##             ## ##        ##     ## ##  #### ##     ##
+    # ##    ##  ##       ##    ## ##        ##     ## ##   ### ##     ##
+    # ##     ## ########  ######  ##         #######  ##    ## ########
+
+    # @!group Responding
+
+    # Respond to the interaction with a modal. Once you {#defer defer} an interaction, you
+    #   can no longer respond to it with a modal.
+    # @param title [String] The 1-45 character title of the modal.
+    # @param custom_id [String] The 1-100 character developer defined identifier of the modal.
+    # @param components [Modal, Array<#to_h>, nil] The modal components that should be displayed in the modal.
+    #   Can also be provided via the builder.
+    # @yieldparam builder [Webhooks::Modal] An optional modal builder. Arguments passed to the builder overwrite method data.
     # @return [nil]
     def show_modal(title:, custom_id:, components: nil)
-      if block_given? && !components
-        modal_builder = Discordrb::Webhooks::Modal.new
-        yield modal_builder
-
-        components = modal_builder.to_a
+      if block_given?
+        yield((builder = Discordrb::Webhooks::Modal.new))
       end
 
-      callback = {
+      data = {
         type: CALLBACK_TYPES[:modal],
         data: {
           title: title,
           custom_id: custom_id,
-          components: components.to_a
+          components: builder&.to_a || components.to_a
         }
       }
 
-      @bot.http.create_interaction_response(@id, @token, **callback)
+      @bot.http.create_interaction_response(@id, @token, **data)
       nil
     end
 
-    # Respond to the creation of this interaction. An interaction must be responded to or deferred,
-    # The response may be modified with {Interaction#edit_response} or deleted with {Interaction#delete_response}.
-    # Further messages can be sent with {Interaction#send_message}.
-    # @param content [String] The content of the message.
-    # @param tts [true, false]
-    # @param embeds [Array<Hash, Webhooks::Embed>] The embeds for the message.
-    # @param allowed_mentions [Hash, AllowedMentions] Mentions that can ping on this message.
-    # @param flags [Integer] Message flags.
-    # @param ephemeral [true, false] Whether this message should only be visible to the interaction initiator.
-    # @param components [Array<#to_h>] An array of components.
-    # @param attachments [Array<File, CloudAttachment>] Files that can be referenced in embeds and components via `attachment://file.png`.
-    # @param has_components [true, false] Whether this message includes any V2 components. Enabling this disables sending content, polls, and embeds.
-    # @param poll [Hash, Poll::Builder, Poll, nil] The poll that should be attached to this message.
-    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the method overwrite builder data.
-    # @yieldparam view [Webhooks::View] A builder for creating interaction components.
-    # @return [Interactions::Message] The message that was updated.
-    def update_message(content: nil, tts: nil, embeds: nil, allowed_mentions: nil, flags: 0, ephemeral: nil, components: nil, attachments: nil, has_components: false, poll: nil)
-      flags |= Message::FLAGS[:ephemeral] if ephemeral
-      flags |= Message::FLAGS[:uikit_components] if has_components
-
-      if block_given?
-        builder = Discordrb::Webhooks::Builder.new
-        view = Discordrb::Webhooks::View.new
-
-        prepare_builder(builder, content, embeds, allowed_mentions, poll)
-        yield(builder, view)
-        data = builder.to_json_hash
-      else
-        data = {
-          content: content,
-          embeds: embeds&.map(&:to_h),
-          allowed_mentions: allowed_mentions&.to_h,
-          poll: poll&.to_h
-        }
-      end
-
-      callback = {
-        with_response: true,
-        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } },
-        type: CALLBACK_TYPES[:update_message],
-        data: {
-          tts: tts,
-          content: data[:content],
-          embeds: data[:embeds],
-          allowed_mentions: data[:allowed_mentions],
-          flags: flags,
-          components: components&.to_a || view&.to_a,
-          poll: data[:poll],
-          attachments: attachments&.any? ? [] : nil
-        }.compact
-      }
-
-      response = @bot.http.create_interaction_response(@id, @token, **callback)
-      Interactions::Message.new(response[:resource][:message], @bot, self)
-    end
-
-    # Edit the original response to this interaction.
-    # @param content [String] The content of the message.
-    # @param embeds [Array<Hash, Webhooks::Embed>] The embeds for the message.
-    # @param allowed_mentions [Hash, AllowedMentions] Mentions that can ping on this message.
-    # @param flags [Integer] Message flags.
-    # @param components [Array<#to_h>] An array of components.
-    # @param attachments [Array<File, CloudAttachment>] Files that can be referenced in embeds and components via `attachment://file.png`.
-    # @param has_components [true, false] Whether this message includes any V2 components. Enabling this disables sending content, polls, and embeds.
-    # @param poll [Hash, Poll::Builder, Poll, nil] The poll that should be attached to this message.
-    # @return [InteractionMessage] The updated response message.
-    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the method overwrite builder data.
-    # @yieldparam view [Webhooks::View] A builder for creating interaction components.
-    # @return [Interactions::Message] The message that was updated.
-    def edit_response(content: nil, embeds: nil, allowed_mentions: nil, flags: 0, components: nil, attachments: nil, has_components: false, poll: nil)
-      flags |= Message::FLAGS[:uikit_components] if has_components
-
-      if block_given?
-        builder = Discordrb::Webhooks::Builder.new
-        view = Discordrb::Webhooks::View.new
-
-        prepare_builder(builder, content, embeds, allowed_mentions, poll)
-        yield(builder, view)
-        data = builder.to_json_hash
-      else
-        data = {
-          content: content,
-          embeds: embeds&.map(&:to_h),
-          allowed_mentions: allowed_mentions&.to_h,
-          poll: poll&.to_h
-        }
-      end
-
-      callback = {
-        content: data[:content],
-        embeds: data[:embeds],
-        allowed_mentions: data[:allowed_mentions],
-        flags: flags,
-        components: components&.to_a || view&.to_a,
-        poll: data[:poll],
-        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } }
-      }.compact
-
-      response = @bot.http.edit_original_interaction_response(@application_id, @token, **callback)
-      Interactions::Message.new(response, @bot, self)
-    end
-
-    # Delete the original interaction response.
+    # Delete the message that was the initial response to the interaction.
+    # @return [nil]
     def delete_response
       @bot.http.delete_original_interaction_response(@application_id, @token)
       nil
     end
 
-    # @param content [String] The content of the message.
-    # @param tts [true, false]
-    # @param embeds [Array<Hash, Webhooks::Embed>] The embeds for the message.
-    # @param allowed_mentions [Hash, AllowedMentions] Mentions that can ping on this message.
-    # @param flags [Integer] Message flags.
-    # @param ephemeral [true, false] Whether this message should only be visible to the interaction initiator.
-    # @param attachments [Array<File, CloudAttachment>] Files that can be referenced in embeds and components via `attachment://file.png`.
-    # @param has_components [true, false] Whether this message includes any V2 components. Enabling this disables sending content, polls, and embeds.
-    # @param poll [Hash, Poll::Builder, Poll, nil] The poll that should be attached to this message.
-    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the method overwrite builder data.
-    # @yieldparam view [Webhooks::View] A builder for creating interaction components.
-    # @return [Interactions::Message] The message that was created.
-    def send_message(content: nil, embeds: nil, tts: false, allowed_mentions: nil, flags: 0, ephemeral: false, components: nil, attachments: nil, has_components: false, poll: nil)
-      flags |= Message::FLAGS[:ephemeral] if ephemeral
-      flags |= Message::FLAGS[:uikit_components] if has_components
-
+    # Respond to the interaction with a message. You must respond to an interaction within three seconds of its creation.
+    #   If you need extra processing time, please {#defer defer} (or {#defer_update} for component interactions) the interaction.
+    #   Note that you can also respond to an interaction by {#show_modal displaying a modal}.
+    # @param content [String, nil] The content of the message. Should not be longer than 2000 characters.
+    # @param tts [true, false, nil] Whether or not the message should be sent using Discord text-to-speech.
+    # @param allowed_mentions [Hash, AllowedMentions, nil] The mentions that are allowed to ping on the message.
+    # @param embeds [Array<Hash, Webhooks::EmbedBuilder>, nil] The rich embeds that should be attached to the message.
+    # @param ephemeral [true, false, nil] Whether the interaction response should only be visible to the invoking user.
+    # @param components [View, Array<#to_h>, nil] The message components to associate with the message. Can also be provided via the builder.
+    # @param attachments [Array<File, Attachment, #read, CloudAttachment>, nil] The files that should be attached to the message.
+    # @param has_components [true, false, nil] Whether the message contains any component that requires the `:uikit_components` message flag.
+    # @param poll [Hash, Poll::Builder, Poll, nil] The poll that should be attached to the message.
+    # @param flags [Integer, nil] The flags for the message. Only the following flags are currently supported:
+    #   - `suppress_embeds` (**1 << 2**)
+    #   - `ephemeral` (**1 << 6**)
+    #   - `suppress_notifications` (**1 << 12**)
+    #   - `voice_message` (**1 << 13**)
+    #   - `uikit_components` (**1 << 15**)
+    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the builder overwrite method data.
+    # @yieldparam view [Webhooks::View] An optional component builder. Arguments passed to the builder overwrite method data.
+    # @return [Interactions::Message] The message that was created by responding to the interaction.
+    def respond(
+      content: nil, tts: nil, allowed_mentions: nil, embeds: nil, flags: nil,
+      ephemeral: nil, components: nil, attachments: nil, has_components: nil,
+      poll: nil
+    )
       if block_given?
-        builder = Discordrb::Webhooks::Builder.new
         view = Discordrb::Webhooks::View.new
+        builder = Discordrb::Webhooks::Builder.new
 
         prepare_builder(builder, content, embeds, allowed_mentions, poll)
         yield(builder, view)
         data = builder.to_json_hash
-      else
-        data = {
-          content: content,
-          embeds: embeds&.map(&:to_h),
-          allowed_mentions: allowed_mentions&.to_h,
-          poll: poll&.to_h
-        }
       end
 
-      callback = {
-        wait: true,
-        content: data[:content],
-        embeds: data[:embeds],
-        tts: tts,
-        allowed_mentions: data[:allowed_mentions],
-        flags: flags,
-        components: components&.to_a || view&.to_a,
-        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } },
-        poll: data[:poll]
-      }.compact
+      flags = ((flags || 0) | Message::FLAGS[:ephemeral]) if ephemeral
+      flags = ((flags || 0) | Message::FLAGS[:uikit_components]) if has_components
 
-      response = @bot.http.create_followup_message(@application_id, @token, **callback)
-      Interactions::Message.new(response, @bot, self)
+      data = {
+        with_response: true,
+        type: CALLBACK_TYPES[:channel_message],
+        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } },
+        data: {
+          tts: tts,
+          content: data ? data[:content] : content,
+          embeds: data ? data[:embeds] : embeds&.map(&:to_h),
+          allowed_mentions: data ? data[:allowed_mentions] : allowed_mentions&.to_h,
+          flags: flags,
+          poll: data ? data[:poll] : poll&.to_h,
+          attachments: attachments&.any? ? [] : nil,
+          components: components&.to_a || view&.to_a
+        }.compact
+      }
+
+      response = @bot.http.create_interaction_response(@id, @token, **data)
+      Discordrb::Interactions::Message.new(response[:resource][:message], @bot, self)
     end
 
-    # @param message [String, Integer, InteractionMessage, Message] The message created by this interaction to be edited.
-    # @param content [String] The message content.
-    # @param embeds [Array<Hash, Webhooks::Embed>] The embeds for the message.
-    # @param allowed_mentions [Hash, AllowedMentions] Mentions that can ping on this message.
-    # @param attachments [Array<File, CloudAttachment>] Files that can be referenced in embeds via `attachment://file.png`.
-    # @param flags [Integer] Message flags.
-    # @param has_components [true, false] Whether this message includes any V2 components. Enabling this disables sending content, polls, and embeds.
-    # @param poll [Hash, Poll::Builder, Poll, nil] The poll that should be attached to this message.
-    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the method overwrite builder data.
-    # @yieldparam view [Webhooks::View] A builder for creating interaction components.
-    # @return [Interactions::Message] The message that was edited.
-    def edit_message(message, content: nil, embeds: nil, allowed_mentions: nil, components: nil, attachments: nil, flags: 0, has_components: false, poll: nil)
-      flags |= Message::FLAGS[:uikit_components] if has_components
-
+    # Edit the message that was the initial response to the interaction. Once you {#defer defer} an interaction, you may use this
+    #   method to edit the <br> message that has the `#{bot_name} is thinking...` placeholder. Note that you cannot change the ephemerality
+    #   of an interaction after you {#defer defer} it.
+    # @param content [String, nil] The content of the message. Should not be longer than 2000 characters.
+    # @param allowed_mentions [Hash, AllowedMentions, nil] The mentions that are allowed to ping on the message.
+    # @param embeds [Array<Hash, Webhooks::EmbedBuilder>, nil] The rich embeds that should be attached to the message.
+    # @param components [View, Array<#to_h>, nil] The message components to associate with the message. Can also be provided via the builder.
+    # @param attachments [Array<File, Attachment, #read, CloudAttachment>, nil] The files that should be attached to the message.
+    # @param has_components [true, false, nil] Whether the message contains any component that requires the `:uikit_components` message flag.
+    # @param poll [Hash, Poll::Builder, Poll, nil] The poll that should be attached to the message.
+    # @param flags [Integer, nil] The flags for the message. Only the following flags are currently supported:
+    #   - `suppress_embeds` (**1 << 2**)
+    #   - `suppress_notifications` (**1 << 12**)
+    #   - `voice_message` (**1 << 13**)
+    #   - `uikit_components` (**1 << 15**)
+    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the builder overwrite method data.
+    # @yieldparam view [Webhooks::View] An optional component builder. Arguments passed to the builder overwrite method data.
+    # @return [Interactions::Message] The message that was modified.
+    def edit_response(
+      content: nil, allowed_mentions: nil, embeds: nil, flags: nil,
+      components: nil, attachments: nil, has_components: nil, poll: nil
+    )
       if block_given?
-        builder = Discordrb::Webhooks::Builder.new
         view = Discordrb::Webhooks::View.new
+        builder = Discordrb::Webhooks::Builder.new
 
         prepare_builder(builder, content, embeds, allowed_mentions, poll)
         yield(builder, view)
         data = builder.to_json_hash
-      else
-        data = {
-          content: content,
-          embeds: embeds&.map(&:to_h),
-          allowed_mentions: allowed_mentions&.to_h,
-          poll: poll&.to_h
-        }
       end
 
-      callback = {
-        content: data[:content],
-        embeds: data[:embeds],
-        allowed_mentions: data[:allowed_mentions],
-        components: components&.to_a || view&.to_a,
-        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } },
+      flags = ((flags || 0) | Message::FLAGS[:uikit_components]) if has_components
+
+      data = {
+        content: data ? data[:content] : content,
+        embeds: data ? data[:embeds] : embeds&.map(&:to_h),
+        allowed_mentions: data ? data[:allowed_mentions] : allowed_mentions&.to_h,
         flags: flags,
-        poll: data[:poll]
+        components: components&.to_a || view&.to_a,
+        poll: data ? data[:poll] : poll&.to_h,
+        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } }
       }.compact
 
-      response = @bot.http.edit_followup_message(@application_id, @token, message.resolve_id, **callback)
-      Interactions::Message.new(response, @bot, self)
+      response = @bot.http.edit_original_interaction_response(@application_id, @token, **data)
+      Discordrb::Interactions::Message.new(response, @bot, self)
     end
 
-    # @param message [Integer, String, InteractionMessage, Message] The message created by this interaction to be deleted.
+    # Edit the message that the interacted component was attached to. This can also be used if the
+    #   interaction is a `:modal_submit` **and** the modal was displayed by clicking on a message component.
+    # @param content [String, nil] The content of the message. Should not be longer than 2000 characters.
+    # @param allowed_mentions [Hash, AllowedMentions, nil] The mentions that are allowed to ping on the message.
+    # @param embeds [Array<Hash, Webhooks::EmbedBuilder>, nil] The rich embeds that should be attached to the message.
+    # @param components [View, Array<#to_h>, nil] The message components to associate with the message. Can also be provided via the builder.
+    # @param attachments [Array<File, Attachment, #read, CloudAttachment>, nil] The files that should be attached to the message.
+    # @param has_components [true, false, nil] Whether the message contains any component that requires the `:uikit_components` message flag.
+    # @param flags [Integer, nil] The flags for the message. Only the following flags are currently supported:
+    #   - `suppress_embeds` (**1 << 2**)
+    #   - `suppress_notifications` (**1 << 12**)
+    #   - `uikit_components` (**1 << 15**)
+    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the builder overwrite method data.
+    # @yieldparam view [Webhooks::View] An optional component builder. Arguments passed to the builder overwrite method data.
+    # @return [Interactions::Message] The message that was modified.
+    def update_message(
+      content: nil, allowed_mentions: nil, embeds: nil,
+      flags: nil, components: nil, attachments: nil, has_components: nil
+    )
+      if block_given?
+        view = Discordrb::Webhooks::View.new
+        builder = Discordrb::Webhooks::Builder.new
+
+        prepare_builder(builder, content, embeds, allowed_mentions, nil)
+        yield(builder, view)
+        data = builder.to_json_hash
+      end
+
+      flags = ((flags || 0) | Message::FLAGS[:uikit_components]) if has_components
+
+      data = {
+        with_response: true,
+        type: CALLBACK_TYPES[:update_message],
+        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } },
+        data: {
+          content: data ? data[:content] : content,
+          embeds: data ? data[:embeds] : embeds&.map(&:to_h),
+          allowed_mentions: data ? data[:allowed_mentions] : allowed_mentions&.to_h,
+          flags: flags,
+          attachments: attachments&.any? ? [] : nil,
+          components: components&.to_a || view&.to_a
+        }.compact
+      }
+
+      response = @bot.http.create_interaction_response(@id, @token, **data)
+      Discordrb::Interactions::Message.new(response[:resource][:message], @bot, self)
+    end
+
+    # @!endgroup
+
+    # ########  #######  ##       ##        #######  ##     ## ##     ## ########
+    # ##       ##     ## ##       ##       ##     ## ##     ## ##     ## ##     ##
+    # ##       ##     ## ##       ##       ##     ## ##     ## ##     ## ##     ##
+    # ######   ##     ## ##       ##       ##     ## ##  #  ## ##     ## ########
+    # ##       ##     ## ##       ##       ##     ## ## ### ## ##     ## ##
+    # ##       ##     ## ##       ##       ##     ## ###   ### ##     ## ##
+    # ##        #######  ######## ########  #######  ##     ##  #######  ##
+
+    # @!group Followup Messages
+
+    # Delete a message associated with the interaction. This can be used for deleting followup messages, but you can also
+    #   use it to delete other messages that happen to be associated with an interaction. This method should generally be preferred over
+    #   other means of deleting a message as it doesn't have the same rate-limits that apply when deleting a message through other means.
+    # @param message [Interactions::Message, Message, Integer, String] The message associated with the interaction to delete.
+    # @return [nil]
     def delete_message(message)
       @bot.http.delete_webhook_message(@application_id, @token, message.resolve_id)
       nil
     end
 
-    # Show autocomplete choices as a response.
-    # @param choices [Array<Hash>, Hash] Array of autocomplete choices to show the user.
-    # @return [nil]
-    def show_autocomplete_choices(choices)
-      callback = {
-        type: CALLBACK_TYPES[:autocomplete],
-        data: {
-          choices: choices.is_a?(Array) ? choices : choices.map { |name, value| { name:, value: } }
-        }
-      }
+    # Send a followup message to the interaction. This will be a new message seperate from the original interaction response.
+    #   If the interaction was initiated from a user-install context and isn't installed to a guild, you will be limited to sending
+    #   up-to only five followup messages.
+    # @param content [String, nil] The content of the message. Should not be longer than 2000 characters.
+    # @param tts [true, false, nil] Whether or not the message should be sent using Discord text-to-speech.
+    # @param allowed_mentions [Hash, AllowedMentions, nil] The mentions that are allowed to ping on the message.
+    # @param embeds [Array<Hash, Webhooks::EmbedBuilder>, nil] The rich embeds that should be attached to the message.
+    # @param ephemeral [true, false, nil] Whether the interaction response should only be visible to the invoking user.
+    # @param components [View, Array<#to_h>, nil] The message components to associate with the message. Can also be provided via the builder.
+    # @param attachments [Array<File, Attachment, #read, CloudAttachment>, nil] The files that should be attached to the message.
+    # @param has_components [true, false, nil] Whether the message contains any component that requires the `:uikit_components` message flag.
+    # @param poll [Hash, Poll::Builder, Poll, nil] The poll that should be attached to the message.
+    # @param flags [Integer, nil] The flags for the message. Only the following flags are currently supported:
+    #   - `suppress_embeds` (**1 << 2**)
+    #   - `ephemeral` (**1 << 6**)
+    #   - `suppress_notifications` (**1 << 12**)
+    #   - `voice_message` (**1 << 13**)
+    #   - `uikit_components` (**1 << 15**)
+    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the builder overwrite method data.
+    # @yieldparam view [Webhooks::View] An optional component builder. Arguments passed to the builder overwrite method data.
+    # @return [Interactions::Message] The followup message that was created.
+    def send_message(
+      content: nil, tts: nil, allowed_mentions: nil, embeds: nil, flags: nil,
+      ephemeral: nil, components: nil, attachments: nil, has_components: nil,
+      poll: nil
+    )
+      if block_given?
+        view = Discordrb::Webhooks::View.new
+        builder = Discordrb::Webhooks::Builder.new
 
-      @bot.http.create_interaction_response(@id, @token, **callback)
-      nil
+        prepare_builder(builder, content, embeds, allowed_mentions, poll)
+        yield(builder, view)
+        data = builder.to_json_hash
+      end
+
+      flags = ((flags || 0) | Message::FLAGS[:ephemeral]) if ephemeral
+      flags = ((flags || 0) | Message::FLAGS[:uikit_components]) if has_components
+
+      data = {
+        content: data ? data[:content] : content,
+        embeds: data ? data[:embeds] : embeds&.map(&:to_h),
+        tts: tts,
+        allowed_mentions: data ? data[:allowed_mentions] : allowed_mentions&.to_h,
+        flags: flags,
+        components: components&.to_a || view&.to_a,
+        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } },
+        poll: data ? data[:poll] : poll&.to_h
+      }.compact
+
+      response = @bot.http.create_followup_message(@application_id, @token, **data)
+      Discordrb::Interactions::Message.new(response, @bot, self)
     end
 
-    # Get the guild associated with the interaction.
-    # @return [Guild, nil] This will be nil for interactions that occur in DM channels or guilds where the bot
-    #   does not have the `bot` scope.
-    def guild
-      @guild ||= @bot.guild(@guild_id)
+    # Edit a message associated with the interaction. This can be used for editing followup messages, but you can also
+    #   use it to edit other messages that happen to be associated with an interaction. This method should generally be preferred over
+    #   other means of editing a message as it doesn't have the same rate-limits that apply when editing a message through other means.
+    # @param content [String, nil] The content of the message. Should not be longer than 2000 characters.
+    # @param allowed_mentions [Hash, AllowedMentions, nil] The mentions that are allowed to ping on the message.
+    # @param embeds [Array<Hash, Webhooks::EmbedBuilder>, nil] The rich embeds that should be attached to the message.
+    # @param components [View, Array<#to_h>, nil] The message components to associate with the message. Can also be provided via the builder.
+    # @param attachments [Array<File, Attachment, #read, CloudAttachment>, nil] The files that should be attached to the message.
+    # @param has_components [true, false, nil] Whether the message contains any component that requires the `:uikit_components` message flag.
+    # @param poll [Hash, Poll::Builder, Poll, nil] The poll that should be attached to the message.
+    # @param flags [Integer, nil] The flags for the message. Only the following flags are currently supported:
+    #   - `suppress_embeds` (**1 << 2**)
+    #   - `suppress_notifications` (**1 << 12**)
+    #   - `uikit_components` (**1 << 15**)
+    # @yieldparam builder [Webhooks::Builder] An optional message builder. Arguments passed to the builder overwrite method data.
+    # @yieldparam view [Webhooks::View] An optional component builder. Arguments passed to the builder overwrite method data.
+    # @return [Interactions::Message] The message associated with the interaction that was modified.
+    def edit_message(
+      message, content: nil, allowed_mentions: nil, embeds: nil,
+      flags: nil, components: nil, attachments: nil, has_components: nil,
+      poll: nil
+    )
+      if block_given?
+        view = Discordrb::Webhooks::View.new
+        builder = Discordrb::Webhooks::Builder.new
+
+        prepare_builder(builder, content, embeds, allowed_mentions, poll)
+        yield(builder, view)
+        data = builder.to_json_hash
+      end
+
+      id = message.resolve_id
+      flags = ((flags || 0) | Message::FLAGS[:uikit_components]) if has_components
+
+      data = {
+        flags: flags,
+        content: data ? data[:content] : content,
+        embeds: data ? data[:embeds] : embeds&.map(&:to_h),
+        poll: data ? data[:poll] : poll&.to_h,
+        allowed_mentions: data ? data[:allowed_mentions] : allowed_mentions&.to_h,
+        files: attachments&.map { |file| file.is_a?(Hash) ? file : { file: file } },
+        components: components&.to_a || view&.to_a
+      }.compact
+
+      response = @bot.http.edit_followup_message(@application_id, @token, id, **data)
+      Discordrb::Interactions::Message.new(response, @bot, self)
     end
 
-    # Get an entity that can be used to modify the buttons on the message attached to the interaction.
-    # @return [Components::Tree, nil] An entity that can be used to modify the interaction's buttons, or `nil`.
+    # @!endgroup
+
+    #  ######   #######  ##     ## ########   #######  ##    ## ######## ##    ## ########  ######
+    # ##    ## ##     ## ###   ### ##     ## ##     ## ###   ## ##       ###   ##    ##    ##    ##
+    # ##       ##     ## #### #### ##     ## ##     ## ####  ## ##       ####  ##    ##    ##
+    # ##       ##     ## ## ### ## ########  ##     ## ## ## ## ######   ## ## ##    ##     ######
+    # ##       ##     ## ##     ## ##        ##     ## ##  #### ##       ##  ####    ##          ##
+    # ##    ## ##     ## ##     ## ##        ##     ## ##   ### ##       ##   ###    ##    ##    ##
+    #  ######   #######  ##     ## ##         #######  ##    ## ######## ##    ##    ##     ######
+
+    # @!group Components
+
+    # Get an entity that can be used to modify the components on the message associated
+    #   with the interaction.
+    # @return [Components::Tree, nil] An entity that can be used to modify the components
+    #   con the message associated with the ineraction, or `nil`.
     def components_tree
       return unless @message&.components&.any?
 
@@ -466,41 +503,92 @@ module Discordrb
 
     alias :component_tree :components_tree
 
-    # Get the button component that triggered the interaction.
-    # @return [Components::Button, nil] The button that triggered this interaction if applicable, otherwise `nil`.
-    def button
-      @type == TYPES[:component] ? get_component(@data[:custom_id]) : nil
-    end
-
-    # Get the text input components associated with the interaction.
-    # @return [Array<TextInput>] The text input components associated with this interaction.
-    def text_inputs
-      @components.filter_map do |entity|
-        entity.component if entity.is_a?(Components::Label) && entity.component.is_a?(Components::TextInput)
-      end
+    # Get the component that triggered the interaction.
+    # @return [Components, nil] The component which triggered the interaction, or `nil`.
+    def component
+      @type == TYPES[:component] ? find_component(@data[:custom_id]) : nil
     end
 
     # Get a component by its custom ID.
     # @param custom_id [String] the custom ID of the component to find.
-    # @return [TextInput, Button, SelectMenu, Checkbox, ModalActionGroup, nil] The component associated with the custom ID, or `nil`.
-    def get_component(custom_id)
-      components = flatten_components((@message&.components || []) + @components)
-      components.find { |component| component.respond_to?(:custom_id) && component.custom_id == custom_id }
+    # @return [Components, nil] The component that's associated with the custom ID, or `nil`.
+    def find_component(custom_id)
+      @component_mapping ||= flatten_components((@components += @message&.components || []))
+      @component_mapping.find { |component| component.custom_id == custom_id }
     end
 
-    # @return [true, false] whether the application was installed by the user who initiated this interaction.
+    # @!endgroup
+
+    # ######## ##    ## ######## ########  ######  ########     ###    ######## ####  #######  ##    ##
+    #    ##    ###   ##    ##    ##       ##    ## ##     ##   ## ##      ##     ##  ##     ## ###   ##
+    #    ##    ####  ##    ##    ##       ##       ##     ##  ##   ##     ##     ##  ##     ## ####  ##
+    #    ##    ## ## ##    ##    ######   ##  #### ########  ##     ##    ##     ##  ##     ## ## ## ##
+    #    ##    ##  ####    ##    ##       ##    ## ##   ##   #########    ##     ##  ##     ## ##  ####
+    #    ##    ##   ###    ##    ##       ##    ## ##    ##  ##     ##    ##     ##  ##     ## ##   ###
+    # ######## ##    ##    ##    ########  ######  ##     ## ##     ##    ##    ####  #######  ##    ##
+
+    #  #######   ##     ##  ##    ## ######## ########   ######
+    # ##     ##  ##     ##  ###   ## ##       ##     ## ##    ##
+    # ##     ##  ##     ##  ####  ## ##       ##     ## ##
+    # ##     ##  ##  #  ##  ## ## ## ######   ########   ######
+    # ##     ##  ## ### ##  ##  #### ##       ##   ##         ##
+    # ##     ##  ###   ###  ##   ### ##       ##    ##  ##    ##
+    #  #######   ##     ##  ##    ## ######## ##     ##  ######
+
+    # @!group Integration Owners
+
+    # Check if the interaction was triggered by a user that installed the application.
+    # @return [true, false] whether or not the application was installed by the user who
+    #   initiated the interaction.
     def user_integration?
       @integration_owners[:'1'] == @user.id
     end
 
-    # @return [true, false] whether the application was installed by the guild where this interaction originates from.
+    # Check if the interaction was triggered by a guild that installed the application.
+    # @return [true, false] whether or not the application was installed by the guild where
+    #   the interaction originates from.
     def guild_integration?
       @guild_id ? @integration_owners[:'0'] == @guild_id : false
     end
 
+    # @!endgroup
+
+    # Get the guild associated with the interaction.
+    # @return [Guild, nil] The guild that the interaction originated from. This will be
+    #   `nil` for interactions that occur in DM channels or guilds where the bot was not
+    #   added with the `bot` OAuth2 scope.
+    def guild
+      @guild ||= @bot.guild(@guild_id)
+    end
+
+    #  ####  ###   ## ######## ######## ########  ##    ##    ###    ##        ######
+    #   ##   ###   ##    ##    ##       ##     ## ###   ##   ## ##   ##       ##    ##
+    #   ##   ####  ##    ##    ##       ##     ## ####  ##  ##   ##  ##       ##
+    #   ##   ## ## ##    ##    ######   ########  ## ## ## ##     ## ##        ######
+    #   ##   ##  ####    ##    ##       ##   ##   ##  #### ######### ##             ##
+    #   ##   ##   ###    ##    ##       ##    ##  ##   ### ##     ## ##       ##    ##
+    #  ####  ##    ##    ##    ######## ##     ## ##    ## ##     ## ########  ######
+
+    # @!visibility private
+    def show_autocomplete_choices(choices)
+      if choices.is_a?(Hash)
+        choices = choices.map { |name, value| { name:, value: } }
+      end
+
+      data = {
+        type: CALLBACK_TYPES[:autocomplete],
+        data: {
+          choices: choices
+        }
+      }
+
+      @bot.http.create_interaction_response(@id, @token, **data)
+      nil
+    end
+
     private
 
-    # Set builder defaults from parameters
+    # Set builder defaults from parameters.
     # @param builder [Discordrb::Webhooks::Builder]
     # @param content [String, nil]
     # @param embeds [Array<Hash, Discordrb::Webhooks::Embed>, nil]
@@ -525,6 +613,8 @@ module Discordrb
           item.groups.flat_map(&:components)
         when Components::Section
           flatten_components([item.accessory])
+        when Components::Collapsible
+          flatten_components(item.groups.flat_map(&:components))
         else
           item.respond_to?(:custom_id) ? item : nil
         end
@@ -958,16 +1048,16 @@ module Discordrb
         @integration_owners = data[:authorizing_integration_owners]&.tap { |hash| hash.transform_values!(&:to_i) }
       end
 
-      # Check if the interaction was triggered by a user by installed the application.
+      # Check if the interaction was triggered by a user that installed the application.
       # @return [true, false] whether or not the application was installed by the user
-      #   who initiated this interaction.
+      #   who initiated the interaction.
       def user_integration?
         @integration_owners[:'1'] == @user.id
       end
 
-      # Check if the interaction was triggered by a guild by installed the application.
+      # Check if the interaction was triggered by a guild that installed the application.
       # @return [true, false] whether or not the application was installed by the guild
-      #   where this interaction originates from.
+      #   where the interaction originates from.
       def guild_integration?
         @integration_owners[:'0'] == @message.channel.guild_id
       end

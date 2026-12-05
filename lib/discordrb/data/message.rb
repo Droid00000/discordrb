@@ -127,7 +127,7 @@ module Discordrb
     # @return [Integer] the position of the message in the thread. Always `0` for non-thread messages.
     attr_reader :position
 
-    # @return [Array<Component>] the bot components that were sent with the message.
+    # @return [Array<Components>] the bot components that were sent with the message.
     attr_reader :components
 
     # @return [Poll, nil] the poll attached to the message.

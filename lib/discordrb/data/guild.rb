@@ -480,12 +480,12 @@ module Discordrb
     # @param icon [File, #read, nil] The custom icon to set for the role. Must be a file-like object.
     # @param hoisted [true, false, nil] Whether or not the role should be shown separately in the member's list.
     # @param mentionable [true, false, nil] Whether or not any guild member can mention the role in messages.
-    # @param colour [Integer, Color, nil] The primary colour to set for the role.
-    # @param tertiary_colour [Integer, Color, nil] The tertiary colour to set for the role.
-    # @param secondary_colour [Integer, Color, nil] The secondary colour to set for the role.
+    # @param color [Integer, Color, nil] The primary color to set for the role.
+    # @param tertiary_color [Integer, Color, nil] The tertiary color to set for the role.
+    # @param secondary_color [Integer, Color, nil] The secondary color to set for the role.
     # @param reason [String, nil] the reason to show in the guild's audit log for creating the role.
     # @yieldparam builder [Permissions] An optional permissions builder. Ignored when `permissions:` is passed.
-    # @note The American spelling can be used instead of the British spelling for all of the colour parameters.
+    # @note The British spelling can be used instead of the American spelling for all of the colour parameters.
     # @return [Role] The newly created role on the guild.
     def create_role(
       name: nil, hoisted: nil, mentionable: nil, icon: nil, unicode_emoji: nil, display_icon: nil,
@@ -536,9 +536,9 @@ module Discordrb
         hoist: hoisted.nil? ? :undef : hoisted,
         mentionable: mentionable.nil? ? :undef : mentionable,
         colors: {
-          primary_color: (colour || color || 0).to_i,
-          tertiary_color: (tertiary_colour || tertiary_color)&.to_i,
-          secondary_color: (secondary_colour || secondary_color)&.to_i
+          primary_color: Color.parse(color || colour),
+          tertiary_color: Color.parse(tertiary_color || tertiary_colour),
+          secondary_color: Color.parse(secondary_color || secondary_colour)
         }
       }
 
@@ -578,12 +578,14 @@ module Discordrb
 
     # Get the bot accounts that are in the guild.
     # @return [Array<Member>] An array of all the bot accounts on the guild.
+    # @raise [Discordrb::Errors::MissingIntent] If the bot didn't start with the `GUILD_MEMBERS` intent.
     def bot_members
       members.select(&:bot_account?)
     end
 
     # Get the user accounts that are in the guild.
     # @return [Array<Member>] An array of all the user accounts on the guild.
+    # @raise [Discordrb::Errors::MissingIntent] If the bot didn't start with the `GUILD_MEMBERS` intent.
     def non_bot_members
       members.reject(&:bot_account?)
     end
@@ -657,7 +659,7 @@ module Discordrb
 
     # Get a list of all of the members that are in the guild.
     # @return [Array<Member>] An array of all of the members that are in the guild.
-    # @raise [Discordrb::Errors::MissingGatewayIntent] If the bot was started without the `:guild_members` intent.
+    # @raise [Discordrb::Errors::MissingIntent] If the bot didn't start with the `GUILD_MEMBERS` intent.
     def members
       return @members.values if @chunked
 
@@ -665,7 +667,7 @@ module Discordrb
 
       # If the GUILD_MEMBERS intent isn't set, the gateway won't respond when we ask for members.
       if @bot.gateway.intents.nobits?(INTENTS[:guild_members])
-        raise Discordrb::Errors::MissingGatewayIntent, 'The :guild_members intent is required to get guild members'
+        raise Discordrb::Errors::MissingIntent, 'The :guild_members intent is required to get guild members'
       end
 
       @bot.request_guild_member_chunks(@id)

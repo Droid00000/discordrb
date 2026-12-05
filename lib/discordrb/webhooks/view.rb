@@ -18,10 +18,19 @@ class Discordrb::Webhooks::View
   }.freeze
 
   # Possible menu item style names and values.
-  MENU_ACTION_ITEM_STYLES = {
+  MENU_ITEM_STYLES = {
     default: 1,
     danger: 2,
     link: 3
+  }.freeze
+
+  # Possible thumbnail size names and values.
+  THUMBNAIL_SIZES = {
+    large_responsive: 0,
+    large: 1,
+    medium_responsive: 2,
+    medium: 3,
+    small: 4
   }.freeze
 
   # Component types.
@@ -30,7 +39,7 @@ class Discordrb::Webhooks::View
     action_row: 1,
     button: 2,
     string_select: 3,
-    # text_input: 4, # (defined in modal.rb)
+    text_input: 4,
     user_select: 5,
     role_select: 6,
     mentionable_select: 7,
@@ -42,13 +51,15 @@ class Discordrb::Webhooks::View
     file: 13,
     separator: 14,
     container: 17,
-    # label: 18, # (defined in modal.rb)
-    # file_upload: 19, (defined in modal.rb)
-    # radio_group: 21, (defined in modal.rb)
-    # checkbox_group: 22, (defined in modal.rb)
-    # checkbox: 23 (defined in modal.rb)
+    label: 18,
+    file_upload: 19,
+    radio_group: 21,
+    checkbox_group: 22,
+    checkbox: 23,
+    collapsible: 24,
     overflow_menu: 25,
-    menu_action_item: 26
+    menu_action_item: 26,
+    color_picker: 28
   }.freeze
 
   # This builder is used when constructing an ActionRow. Button and select menu components must be within an action row, but this can
@@ -330,6 +341,7 @@ class Discordrb::Webhooks::View
   class OverflowMenuGroupBuilder
     # Create an overflow menu group component.
     # @param label [String, nil] The label of the group.
+    # @yieldparam builder [OverflowMenuGroupBuilder] Yields the initialized overflow menu group component.
     def initialize(label: nil)
       @label = label
       @components = []
@@ -339,7 +351,7 @@ class Discordrb::Webhooks::View
 
     # Add an item to the overflow menu group.
     # @param label [String] The label of the action item.
-    # @param style [Integer, Symbol] The style of the action item; see {MENU_ACTION_ITEM_STYLES}.
+    # @param style [Integer, Symbol] The style of the action item; see {MENU_ITEM_STYLES}.
     # @param custom_id [String] Custom IDs are 1-100 character strings that can be used to pass state to interaction events.
     # @param id [Integer, nil] The unique 32-bit ID of the action item component. This is not to be confused with the `custom_id`.
     # @param description [String, nil] The description of the action item.
@@ -352,7 +364,7 @@ class Discordrb::Webhooks::View
         custom_id: custom_id,
         id: id,
         label: label,
-        style: MENU_ACTION_ITEM_STYLES[style] || style,
+        style: MENU_ITEM_STYLES[style] || style,
         description: description,
         url: url,
         disabled: disabled,
@@ -370,6 +382,7 @@ class Discordrb::Webhooks::View
   class OverflowMenuBuilder
     # Create an overflow menu component.
     # @param id [Integer, nil] The unique 32-bit ID of the overflow menu component.
+    # @yieldparam builder [OverflowMenuBuilder] Yields the initialized overflow menu component.
     def initialize(id: nil)
       @id = id
       @groups = []
@@ -419,8 +432,11 @@ class Discordrb::Webhooks::View
     # @param id [Integer, nil] The unique 32-bit ID of the thumbnail component.
     # @param description [String, nil] The description of the thumbnail.
     # @param spoiler [true, false] Whether or not to apply a spoiler label to the thumbnail.
-    def thumbnail(url:, id: nil, description: nil, spoiler: false)
-      @accessory = { type: COMPONENT_TYPES[:thumbnail], id: id, media: { url: }, description: description, spoiler: spoiler }.compact
+    # @param size [Symbol, Integer, nil] The size used to display the thumbnail. Please see {THUMBNAIL_SIZES}.
+    def thumbnail(url:, id: nil, description: nil, spoiler: false, size: nil)
+      size = THUMBNAIL_SIZES[size] || size
+
+      @accessory = { type: COMPONENT_TYPES[:thumbnail], id: id, media: { url: }, size: size, description: description, spoiler: spoiler }.compact
     end
 
     # Set the button for the section. This is mutually exclusive with {#thumbnail} and {#overflow_menu}.
@@ -449,6 +465,90 @@ class Discordrb::Webhooks::View
     # @!visibility private
     def to_h
       { type: COMPONENT_TYPES[:section], id: @id, components: @components.map(&:to_h), accessory: @accessory }.compact
+    end
+  end
+
+  # A cheveron containing groups of components.
+  class CollapsibleBuilder
+    # Create a collapsible component.
+    # @param id [Integer, nil] The unique 32-bit ID of the collapsible component.
+    # @yieldparam builder [CollapsibleBuilder] Yields the initialized collapsible component.
+    def initialize(id: nil)
+      @id = id
+      @items = []
+
+      yield self if block_given?
+    end
+
+    # Add a group to the collapsible component.
+    # @see CollapsibleGroupBuilder#initialize
+    def group(...)
+      @items << CollapsibleGroupBuilder.new(...)
+    end
+
+    # @!visibility private
+    def to_h
+      { type: COMPONENT_TYPES[:collapsible], id: @id, items: @items.map(&:to_h) }.compact
+    end
+  end
+
+  # A grouping of components within a collapsible.
+  class CollapsibleGroupBuilder
+    # Create a collapsible group component.
+    # @param label [String] The label of the group.
+    # @param description [String, nil] The description of the group.
+    # @param expanded [true, false, nil] Whether the group should be open by default.
+    # @yieldparam builder [CollapsibleGroupBuilder] Yields the initialized collapsible group component.
+    def initialize(label:, description: nil, expanded: nil)
+      @label = label
+      @components = []
+      @expanded = expanded
+      @description = description
+
+      yield self if block_given?
+    end
+
+    # Add a row component to the group.
+    # @see RowBuilder#initialize
+    def row(...)
+      @components << RowBuilder.new(...)
+    end
+
+    # Add a file component to the group.
+    # @see FileBuilder#initialize
+    def file(...)
+      @components << FileBuilder.new(...)
+    end
+
+    alias :file_display :file
+
+    # Add a section component to the group.
+    # @see SectionBuilder#initialize
+    def section(...)
+      @components << SectionBuilder.new(...)
+    end
+
+    # Add a separator component to the group.
+    # @see SeparatorBuilder#initialize
+    def separator(...)
+      @components << SeparatorBuilder.new(...)
+    end
+
+    # Add a text display component to the group.
+    # @see TextDisplayBuilder#initialize
+    def text_display(...)
+      @components << TextDisplayBuilder.new(...)
+    end
+
+    # Add a media gallery component to the group.
+    # @see MediaGalleryBuilder#initialize
+    def media_gallery(...)
+      @components << MediaGalleryBuilder.new(...)
+    end
+
+    # @!visibility private
+    def to_h
+      { label: @label, components: @components.map(&:to_h), expanded: @expanded, description: @description }.compact
     end
   end
 
@@ -495,6 +595,12 @@ class Discordrb::Webhooks::View
       @components << SeparatorBuilder.new(...)
     end
 
+    # Add a collapsible component to the container.
+    # @see CollapsibleBuilder#initialize
+    def collapsible(...)
+      @components << CollapsibleBuilder.new(...)
+    end
+
     # Add a text display component to the container.
     # @see TextDisplayBuilder#initialize
     def text_display(...)
@@ -507,17 +613,10 @@ class Discordrb::Webhooks::View
       @components << MediaGalleryBuilder.new(...)
     end
 
-    # Set the color of the container.
-    # @param color [Array, Integer, String, Color, nil] The accent color of the container component, or `nil` to clear the accent color.
+    # Set the accent color of the container.
+    # @param color [Integer, String, Color, nil] The accent color of the container, or `nil` to clear the accent color.
     def color=(color)
-      @color = case color
-               when Array
-                 (color[0] << 16) | (color[1] << 8) | color[2]
-               when String
-                 color.delete_prefix('#').to_i(16)
-               else
-                 color&.to_i
-               end
+      @color = color ? Discordrb::Color.parse(color) : nil
     end
 
     alias :colour= :color=
@@ -570,6 +669,12 @@ class Discordrb::Webhooks::View
   # @see ContainerBuilder#initialize
   def container(...)
     @components << ContainerBuilder.new(...)
+  end
+
+  # Add a collapsible component to the view.
+  # @see CollapsibleBuilder#initialize
+  def collapsible(...)
+    @components << CollapsibleBuilder.new(...)
   end
 
   # Add a text display component to the view.

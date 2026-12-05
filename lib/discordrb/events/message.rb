@@ -161,9 +161,10 @@ module Discordrb::Events
           when String
             e.start_with? a
           when Regexp
-            (e =~ a)&.zero?
+            e.match?(a)
           end
         end,
+
         matches_all(@attributes[:ending_with] || @attributes[:end_with], event.content) do |a, e|
           case a
           when String
@@ -172,14 +173,16 @@ module Discordrb::Events
             !(e =~ Regexp.new("#{a}$")).nil?
           end
         end,
+
         matches_all(@attributes[:containing] || @attributes[:contains], event.content) do |a, e|
           case a
           when String
             e.include? a
           when Regexp
-            (e =~ a)
+            e.match?(a)
           end
         end,
+
         matches_all(@attributes[:in], event.channel) do |a, e|
           case a
           when String
@@ -191,6 +194,7 @@ module Discordrb::Events
             a == e
           end
         end,
+
         matches_all(@attributes[:from], event.message) do |a, e|
           # Resolve the author in the block in order to prevent resolving the author even when the attribute is `nil`
           e = e.author
@@ -205,6 +209,7 @@ module Discordrb::Events
             a == e
           end
         end,
+
         matches_all(@attributes[:with_text] || @attributes[:content] || @attributes[:exact_text], event.content) do |a, e|
           case a
           when String
@@ -214,6 +219,7 @@ module Discordrb::Events
             match ? (e == match[0]) : false
           end
         end,
+
         matches_all(@attributes[:type] || @attributes[:message_type], event.message.type) do |a, e|
           case a
           when String, Symbol
@@ -222,6 +228,7 @@ module Discordrb::Events
             a == e
           end
         end,
+
         matches_all(@attributes[:after], event.creation_time) { |a, e| a > e },
         matches_all(@attributes[:before], event.creation_time) { |a, e| a < e },
         matches_all(@attributes[:private], event.channel.private?) { |a, e| !e == !a },
@@ -310,6 +317,7 @@ module Discordrb::Events
         matches_all(@attributes[:id], event.id) do |a, e|
           a.resolve_id == e.resolve_id
         end,
+
         matches_all(@attributes[:in], event.channel) do |a, e|
           case a
           when String
@@ -321,6 +329,7 @@ module Discordrb::Events
             a == e
           end
         end,
+
         matches_all(@attributes[:guild], event.guild) do |a, e|
           a&.resolve_id == e&.resolve_id
         end
