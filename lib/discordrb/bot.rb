@@ -151,6 +151,9 @@ module Discordrb
       @event_threads = []
       @current_thread = 0
 
+      @awaits ||= {}
+      @event_handlers ||= {}
+
       @status = :online
 
       @request_members_rl = {}
@@ -636,9 +639,7 @@ module Discordrb
     def add_await(key, type, attributes = {}, &block)
       raise "You can't await an AwaitEvent!" if type == Discordrb::Events::AwaitEvent
 
-      await = Await.new(self, key, type, attributes, block)
-      @awaits ||= {}
-      @awaits[key] = await
+      @awaits[key] = Await.new(self, key, type, attributes, block)
     end
 
     # Awaits an event, blocking the current thread until a response is received.
@@ -1682,7 +1683,7 @@ module Discordrb
 
       # The existence of this array is checked before for performance reasons, since this has to be done for *every*
       # dispatch.
-      if @event_handlers && @event_handlers[RawEvent]
+      if @event_handlers[RawEvent]
         event = RawEvent.new(type, data, self)
         raise_event(event)
       end
@@ -1703,7 +1704,6 @@ module Discordrb
       LOGGER.debug("Raised a #{event.class}")
       handle_awaits(event)
 
-      @event_handlers ||= {}
       handlers = @event_handlers[event.class]
       return unless handlers
 
@@ -1715,9 +1715,6 @@ module Discordrb
     # @!visibility private
     def call_event(handler, event)
       t = Thread.new(event) do |evt|
-        @event_threads ||= []
-        @current_thread ||= 0
-
         @event_threads << t
         Thread.current[:discordrb_name] = "et-#{@current_thread += 1}"
         begin
@@ -1733,8 +1730,7 @@ module Discordrb
 
     # @!visibility private
     def handle_awaits(event)
-      @awaits ||= {}
-      @awaits.each_value do |await|
+      @awaits&.each_value do |await|
         key, should_delete = await.match(event)
         next unless key
 
