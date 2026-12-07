@@ -16,7 +16,8 @@ class Discordrb::Webhooks::Modal
     file_upload: 19,
     radio_group: 21,
     checkbox_group: 22,
-    checkbox: 23
+    checkbox: 23,
+    color_picker: 28
   }.freeze
 
   # Builder for radio and checkbox groups.
@@ -95,11 +96,11 @@ class Discordrb::Webhooks::Modal
     # @param style [Symbol, Integer] The text input's style type. See {TEXT_INPUT_STYLES}
     # @param custom_id [String] Custom IDs are used to pass state to the events that are raised from interactions.
     #  There is a limit of 100 characters to each custom_id.
-    # @param id [Integer] The integer ID for this component. This is not to be confused with custom_id.
+    # @param id [Integer] The unique 32-bit ID of the component.
     # @param min_length [Integer, nil] The minimum input length for a text input, min 0, max 4000.
     # @param max_length [Integer, nil] The maximum input length for a text input, min 1, max 4000.
-    # @param required [true, false, nil] Whether this component is required to be filled, default true.
-    # @param default_value [String, nil] A pre-filled value for this component, max 4000 characters.
+    # @param required [true, false, nil] Whether the component is required to be filled, default true.
+    # @param default_value [String, nil] A pre-filled value for the component, max 4000 characters.
     # @param placeholder [String, nil] Custom placeholder text if the input is empty, max 100 characters.
     def text_input(style:, custom_id:, id: nil, min_length: nil, max_length: nil, required: nil, default_value: nil, placeholder: nil)
       @component = {
@@ -115,11 +116,22 @@ class Discordrb::Webhooks::Modal
       }.compact
     end
 
+    # Add a color picker to the label component.
+    # @param custom_id [String] The 1-100 character developer defined identifier of the component.
+    # @param id [Integer, nil] The unique 32-bit numeric ID of the component.
+    # @param default [Color, Integer, String, nil] The color to pre-fill the component with.
+    # @param required [true, false, nil] Whether the user must provide a color in-order to submit the modal.
+    def color_picker(custom_id:, id: nil, default: nil, required: nil)
+      @component = { type: COMPONENT_TYPES[:color_picker], custom_id: custom_id, id: id, default: Discordrb::Color.parse(default), required: required }.compact
+    end
+
+    alias :colour_picker :color_picker
+
     # Add a string select menu to the label component.
     # @param custom_id [String] Custom IDs are used to pass state to the events that are raised from interactions.
     #   There is a limit of 100 characters to each custom_id.
     # @param id [Integer, nil] The unique 32-bit ID of the string select. This is not to be confused with the `custom_id`.
-    # @param options [Array<Hash>] Options that can be selected in this menu. Can also be provided via the yielded builder.
+    # @param options [Array<Hash>] Options that can be selected in the menu. Can also be provided via the yielded builder.
     # @param placeholder [String, nil] Default text to show when no entries are selected.
     # @param min_values [Integer, nil] The minimum amount of values a user must select.
     # @param max_values [Integer, nil] The maximum amount of values a user can select.
@@ -200,7 +212,7 @@ class Discordrb::Webhooks::Modal
     # @param max_values [Integer, nil] The maximum amount of files a user has to upload.
     # @param required [true, false, nil] Whether or not a file must be uploaded to the component.
     # @param types [Array<String, Symbol>, nil] The types of files that a user can upload. This can be a file extension or one of:
-    #  `image`, `video`, or `audio`. This is only a **client-side restriction**, meaning that you must continue to ensure that the file is valid.
+    #   `image`, `video`, or `audio`. This is only a **client-side restriction**, meaning that you must continue to ensure that the file is valid.
     def file_upload(custom_id:, id: nil, min_values: nil, max_values: nil, required: nil, types: nil)
       @component = { type: COMPONENT_TYPES[:file_upload], custom_id: custom_id, id: id, min_values: min_values, max_values: max_values, required: required, file_types: types }.compact
     end

@@ -24,6 +24,15 @@ class Discordrb::Webhooks::View
     link: 3
   }.freeze
 
+  # Possible thumbnail size names and values.
+  THUMBNAIL_SIZES = {
+    large_responsive: 0,
+    large: 1,
+    medium_responsive: 2,
+    medium: 3,
+    small: 4
+  }.freeze
+
   # Component types.
   # @see https://discord.com/developers/docs/components/reference#component-object-component-types
   COMPONENT_TYPES = {
@@ -49,7 +58,8 @@ class Discordrb::Webhooks::View
     checkbox: 23,
     collapsible: 24,
     overflow_menu: 25,
-    menu_action_item: 26
+    menu_action_item: 26,
+    color_picker: 28
   }.freeze
 
   # This builder is used when constructing an ActionRow. Button and select menu components must be within an action row, but this can
@@ -422,8 +432,11 @@ class Discordrb::Webhooks::View
     # @param id [Integer, nil] The unique 32-bit ID of the thumbnail component.
     # @param description [String, nil] The description of the thumbnail.
     # @param spoiler [true, false] Whether or not to apply a spoiler label to the thumbnail.
-    def thumbnail(url:, id: nil, description: nil, spoiler: false)
-      @accessory = { type: COMPONENT_TYPES[:thumbnail], id: id, media: { url: }, description: description, spoiler: spoiler }.compact
+    # @param size [Symbol, Integer, nil] The size used to display the thumbnail. Please see {THUMBNAIL_SIZES}.
+    def thumbnail(url:, id: nil, description: nil, spoiler: false, size: nil)
+      size = THUMBNAIL_SIZES[size] || size
+
+      @accessory = { type: COMPONENT_TYPES[:thumbnail], id: id, media: { url: }, size: size, description: description, spoiler: spoiler }.compact
     end
 
     # Set the button for the section. This is mutually exclusive with {#thumbnail} and {#overflow_menu}.
@@ -600,17 +613,10 @@ class Discordrb::Webhooks::View
       @components << MediaGalleryBuilder.new(...)
     end
 
-    # Set the color of the container.
-    # @param color [Array, Integer, String, Color, nil] The accent color of the container component, or `nil` to clear the accent color.
+    # Set the accent color of the container.
+    # @param color [Integer, String, Color, nil] The accent color of the container, or `nil` to clear the accent color.
     def color=(color)
-      @color = case color
-               when Array
-                 (color[0] << 16) | (color[1] << 8) | color[2]
-               when String
-                 color.delete_prefix('#').to_i(16)
-               else
-                 color&.to_i
-               end
+      @color = color ? Discordrb::Color.parse(color) : nil
     end
 
     alias :colour= :color=

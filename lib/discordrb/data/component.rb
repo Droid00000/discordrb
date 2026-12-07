@@ -47,6 +47,8 @@ module Discordrb
         OverflowMenu.new(data, bot)
       when Webhooks::View::COMPONENT_TYPES[:menu_action_item]
         OverflowMenu::Item.new(data, bot)
+      when Webhooks::View::COMPONENT_TYPES[:color_picker]
+        ColorPicker.new(data, bot)
       end
     end
 
@@ -98,7 +100,7 @@ module Discordrb
 
       # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:action_row], components: @components.map(&:to_h), **@modified_data }.compact
+        { id: @id, type: TYPES[:action_row], components: @components.map(&:to_h) }.compact
       end
     end
 
@@ -239,11 +241,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: @type, custom_id: @custom_id, max_values: @max_values, min_values: @min_values, placeholder: @placeholder, options: @options.map(&:to_h), **@modified_data }.compact
+        { id: @id, type: @type, custom_id: @custom_id, max_values: @max_values, min_values: @min_values, placeholder: @placeholder, options: @options.map(&:to_h) }.compact
       end
     end
 
@@ -287,11 +286,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:section], accessory: @accessory.to_h, components: @components.map(&:to_h), **@modified_data }
+        { id: @id, type: TYPES[:section], accessory: @accessory.to_h, components: @components.map(&:to_h) }
       end
     end
 
@@ -311,11 +307,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:text_display], content: @content, **@modified_data }
+        { id: @id, type: TYPES[:text_display], content: @content }
       end
     end
 
@@ -323,6 +316,9 @@ module Discordrb
     class Thumbnail
       # @return [Integer] the numeric identifier of the thumbnail.
       attr_reader :id
+
+      # @return [Integer] the size used to display the thumbnail image.
+      attr_reader :size
 
       # @return [MediaItem] the unfurled media content of the thumbnail.
       attr_reader :media
@@ -339,6 +335,7 @@ module Discordrb
       def initialize(data, bot)
         @bot = bot
         @id = data[:id]
+        @size = data[:size] || 0
         @spoiler = data[:spoiler]
         @description = data[:description]
         @media = MediaItem.new(data[:media], @bot)
@@ -346,7 +343,7 @@ module Discordrb
 
       # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:thumbnail], media: @media.to_h, spoiler: @spoiler, description: @description }.compact
+        { id: @id, type: TYPES[:thumbnail], media: @media.to_h, spoiler: @spoiler, size: @size, description: @description }.compact
       end
     end
 
@@ -420,11 +417,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:separator], divider: @divider, spacing: @spacing, **@modified_data }.compact
+        { id: @id, type: TYPES[:separator], divider: @divider, spacing: @spacing }.compact
       end
     end
 
@@ -468,11 +462,8 @@ module Discordrb
       end
 
       # @!visibility private
-      attr_writer :modified_data
-
-      # @!visibility private
       def to_h
-        { id: @id, type: TYPES[:container], spoiler: @spoiler, accent_color: @color&.to_i, components: @components.map(&:to_h), **@modified_data }.compact
+        { id: @id, type: TYPES[:container], spoiler: @spoiler, accent_color: @color&.to_i, components: @components.map(&:to_h) }.compact
       end
     end
 
@@ -688,6 +679,26 @@ module Discordrb
         @id = data[:id]
         @value = data[:value]
         @custom_id = data[:custom_id]
+      end
+    end
+
+    # A hexadecimal color picker.
+    class ColorPicker
+      # @return [Integer] the numeric identifier of the color picker.
+      attr_reader :id
+
+      # @return [Color, nil] the color that the user selected, or `nil`.
+      attr_reader :value
+
+      # @return [String] the developer-defined identifier of the checkbox.
+      attr_reader :custom_id
+
+      # @!visibility private
+      def initialize(data, bot)
+        @bot = bot
+        @id = data[:id]
+        @custom_id = data[:custom_id]
+        @value = Color.new(data[:value]) if data[:value]
       end
     end
 

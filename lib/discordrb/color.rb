@@ -58,6 +58,20 @@ module Discordrb
     def inspect
       "<Color combined=#{@combined}>"
     end
+
+    # @!visibility private
+    def self.parse(value, default: nil)
+      case value
+      when Integer, Color, Colour, NilClass
+        value&.to_i || default
+      when Array
+        (value[0] << 16) | (value[1] << 8) | value[2]
+      when String
+        value.delete_prefix('#').to_i(16)
+      else
+        raise TypeError, "Invalid color value: #{value.inspect}"
+      end
+    end
   end
 
   # Alias for the {Color} class.
