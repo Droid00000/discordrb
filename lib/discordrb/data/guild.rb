@@ -480,12 +480,12 @@ module Discordrb
     # @param icon [File, #read, nil] The custom icon to set for the role. Must be a file-like object.
     # @param hoisted [true, false, nil] Whether or not the role should be shown separately in the member's list.
     # @param mentionable [true, false, nil] Whether or not any guild member can mention the role in messages.
-    # @param colour [Integer, Color, nil] The primary colour to set for the role.
-    # @param tertiary_colour [Integer, Color, nil] The tertiary colour to set for the role.
-    # @param secondary_colour [Integer, Color, nil] The secondary colour to set for the role.
+    # @param color [Integer, Color, nil] The primary color to set for the role.
+    # @param tertiary_color [Integer, Color, nil] The tertiary color to set for the role.
+    # @param secondary_color [Integer, Color, nil] The secondary color to set for the role.
     # @param reason [String, nil] the reason to show in the guild's audit log for creating the role.
     # @yieldparam builder [Permissions] An optional permissions builder. Ignored when `permissions:` is passed.
-    # @note The American spelling can be used instead of the British spelling for all of the colour parameters.
+    # @note The British spelling can be used instead of the American spelling for all of the colour parameters.
     # @return [Role] The newly created role on the guild.
     def create_role(
       name: nil, hoisted: nil, mentionable: nil, icon: nil, unicode_emoji: nil, display_icon: nil,
@@ -536,9 +536,9 @@ module Discordrb
         hoist: hoisted.nil? ? :undef : hoisted,
         mentionable: mentionable.nil? ? :undef : mentionable,
         colors: {
-          primary_color: (colour || color || 0).to_i,
-          tertiary_color: (tertiary_colour || tertiary_color)&.to_i,
-          secondary_color: (secondary_colour || secondary_color)&.to_i
+          primary_color: Color.parse(color || colour),
+          tertiary_color: Color.parse(tertiary_color || tertiary_colour),
+          secondary_color: Color.parse(secondary_color || secondary_colour)
         }
       }
 

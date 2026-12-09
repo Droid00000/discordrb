@@ -723,7 +723,7 @@ module Discordrb
       end
 
       # A grouping of one or more menu items.
-      class OverflowMenuGroup
+      class Group
         # @return [String, nil] the label of the overflow menu group.
         attr_reader :label
 
