@@ -643,7 +643,7 @@ module Discordrb
       def initialize(data, bot)
         @bot = bot
         @id = data['id']
-        @groups = data['groups'].map { |group| Group.new(group, @bot) }
+        @groups = data['items'].map { |group| Group.new(group, @bot) }
       end
 
       # A grouping of one or more menu items.
