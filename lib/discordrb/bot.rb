@@ -72,7 +72,7 @@ module Discordrb
 
     # The gateway connection is an internal detail that is useless to most people. It is however essential while
     #   debugging or developing discordrb itself, or while writing very custom bots.
-    # @return [Gateway] the underlying {Gateway} object.
+    # @return [Gateway] the underlying {Gateway} connection.
     attr_reader :gateway
 
     # @return [String] the bot token used to connect to the {Gateway} and make {#http http} requests.
@@ -118,6 +118,8 @@ module Discordrb
       LOGGER.fancy = fancy_log
       LOGGER.token = token if redact_token
 
+      @status = :online
+      @ignore_bots = ignore_bots
       @should_parse_self = parse_self
       @shard_key = num_shards ? [shard_id, num_shards] : nil
 
@@ -146,17 +148,14 @@ module Discordrb
       @voices = {}
       @should_connect_to_voice = {}
 
-      @ignore_bots = ignore_bots
-
       @event_threads = []
       @current_thread = 0
 
       @awaits ||= {}
       @event_handlers ||= {}
-
-      @status = :online
-
       @request_members_rl = {}
+
+      @application_id = nil
       @application_commands = {}
       @queued_application_commands = []
     end
@@ -171,19 +170,19 @@ module Discordrb
 
     # @!group General
 
-    # Creates an OAuth invite URL that can be used to invite the bot to a guild.
+    # Create an OAuth invite URL that can be used to invite the bot to a guild.
     # @param guild [Guild, Integer, String nil] The guild the bot should be invited to, or `nil` if a general invite should be created.
-    # @param permission_bits [String, Integer] Permission bits that should be appended to the invite url.
+    # @param permission [Permissions, Integer, String, nil] Permission that should be appended to the invite url.
     # @param redirect_uri [String] Redirect URI that should be appended to the invite url.
     # @param scopes [Array<String, Symbol>] The scopes that should be appended to the invite url.
-    # @return [String] the OAuth invite URL.
-    def invite_url(guild: nil, permission_bits: nil, redirect_uri: nil, scopes: [:bot])
+    # @return [String] The OAuth invite URL.
+    def invite_url(guild: nil, permissions: nil, redirect_uri: nil, scopes: [:bot])
       query = URI.encode_www_form({
-        guild_id: guild&.resolve_id,
-        permissions: permission_bits,
         redirect_uri: redirect_uri,
-        client_id: @client_id ||= application.id,
-        scope: scopes&.any? ? scopes.join(' ') : nil
+        guild_id: guild&.resolve_id,
+        permissions: permissions.to_i,
+        scope: scopes&.any? ? scopes.join('+') : nil,
+        client_id: @application_id ||= application.id
       }.compact)
 
       "https://discord.com/oauth2/authorize?#{query}"
@@ -267,7 +266,7 @@ module Discordrb
     # Get the linked roles records that are associated with the bot.
     # @return [Array<RoleConnectionMetadata>] the role connection records associated with the bot.
     def role_connection_metadata_records
-      response = @http.get_application_role_connection_metadata_records(profile.id)
+      response = @http.get_application_role_connection_metadata_records(application_id)
       response.map { |role_connection| RoleConnectionMetadata.new(role_connection, self) }
     end
 
@@ -338,9 +337,9 @@ module Discordrb
     # @return [Array<ApplicationCommand>] The application commands that the bot has registered.
     def fetch_application_commands(guild: nil)
       response = if (guild = guild&.resolve_id)
-                   @http.get_guild_application_commands(profile.id, guild)
+                   @http.get_guild_application_commands(application_id, guild)
                  else
-                   @http.get_global_application_commands(profile.id)
+                   @http.get_global_application_commands(application_id)
                  end
 
       response.map { |command| ApplicationCommand.new(command, self) }
@@ -352,9 +351,9 @@ module Discordrb
     # @return [ApplicationCommand] The application command for the given ID.
     def fetch_application_command(command, guild: nil)
       response = if (guild = guild&.resolve_id)
-                   @http.get_guild_application_command(profile.id, guild, command.resolve_id)
+                   @http.get_guild_application_command(application_id, guild, command.resolve_id)
                  else
-                   @http.get_global_application_command(profile.id, command.resolve_id)
+                   @http.get_global_application_command(application_id, command.resolve_id)
                  end
 
       ApplicationCommand.new(response, self)
@@ -437,9 +436,9 @@ module Discordrb
       end
 
       response = if (guild = guild&.resolve_id)
-                   @http.create_guild_application_command(profile.id, guild, **data)
+                   @http.create_guild_application_command(application_id, guild, **data)
                  else
-                   @http.create_global_application_command(profile.id, **data)
+                   @http.create_global_application_command(application_id, **data)
                  end
 
       ApplicationCommand.new(response, self)
@@ -488,9 +487,9 @@ module Discordrb
       }
 
       response = if (guild = guild&.resolve_id)
-                   @http.modify_guild_application_command(profile.id, guild, command.resolve_id, **data)
+                   @http.modify_guild_application_command(application_id, guild, command.resolve_id, **data)
                  else
-                   @http.modify_global_application_command(profile.id, command.resolve_id, **data)
+                   @http.modify_global_application_command(application_id, command.resolve_id, **data)
                  end
 
       command.update_data(response) if command.is_a?(ApplicationCommand)
@@ -503,9 +502,9 @@ module Discordrb
     # @return [nil]
     def delete_application_command(command, guild: nil)
       if (guild = guild&.resolve_id)
-        @http.delete_guild_application_command(profile.id, guild, command.resolve_id)
+        @http.delete_guild_application_command(application_id, guild, command.resolve_id)
       else
-        @http.delete_global_application_command(profile.id, command.resolve_id)
+        @http.delete_global_application_command(application_id, command.resolve_id)
       end
 
       nil
@@ -515,7 +514,7 @@ module Discordrb
     # @param guild [Integer, String, Guild, nil] The guild to fetch the application command permissions for.
     # @return [Array<ApplicationCommand::Permission>] The permissions for all of the application commands in the guild.
     def fetch_application_command_permissions(guild:)
-      response = @http.get_guild_application_command_permissions(profile.id, guild.resolve_id)
+      response = @http.get_guild_application_command_permissions(application_id, guild.resolve_id)
       response.flat_map { |data| data[:permissions].map { |inner| ApplicationCommand::Permission.new(inner, data, self) } }
     end
 
@@ -530,9 +529,9 @@ module Discordrb
       list = if merge
                pending = @queued_application_commands
                current = if guild
-                           @http.get_guild_application_commands(profile.id, guild, with_localizations: true)
+                           @http.get_guild_application_commands(application_id, guild, with_localizations: true)
                          else
-                           @http.get_global_application_commands(profile.id, with_localizations: true)
+                           @http.get_global_application_commands(application_id, with_localizations: true)
                          end
 
                current.reject! do |old|
@@ -552,9 +551,9 @@ module Discordrb
       @queued_application_commands = []
 
       response = if guild
-                   @http.bulk_overwrite_guild_application_commands(profile.id, guild, list)
+                   @http.bulk_overwrite_guild_application_commands(application_id, guild, list)
                  else
-                   @http.bulk_overwrite_global_application_commands(profile.id, list)
+                   @http.bulk_overwrite_global_application_commands(application_id, list)
                  end
 
       response.map! { |app_command| ApplicationCommand.new(app_command, self) } || []
@@ -577,7 +576,7 @@ module Discordrb
     # Get the emojis for the application.
     # @return [Array<Emoji>] The emojis that have been added to the application.
     def fetch_application_emojis
-      @http.list_application_emojis(profile.id)[:items].map do |emoji|
+      @http.list_application_emojis(application_id)[:items].map do |emoji|
         Emoji.new(emoji.tap { |emoji| emoji[:_application] = true }, self, nil)
       end
     end
@@ -586,7 +585,7 @@ module Discordrb
     # @param emoji [Integer, String, Sound] The ID of the emoji to get.
     # @return [Emoji, nil] The emoji that was identified, or `nil` if there wasn't an emoji with the given ID.
     def fetch_application_emoji(emoji)
-      response = @http.get_application_emoji(profile.id, emoji.resolve_id)
+      response = @http.get_application_emoji(application_id, emoji.resolve_id)
       Emoji.new(response.tap { |emoji| emoji[:_application] = true }, self)
     end
 
@@ -597,7 +596,7 @@ module Discordrb
     def create_application_emoji(name:, file:)
       image = file.respond_to?(:read) ? Discordrb.encode64(file) : file
 
-      response = @http.create_application_emoji(profile.id, name:, image:)
+      response = @http.create_application_emoji(application_id, name:, image:)
       Emoji.new(response.tap { |emoji| emoji[:_application] = true }, self)
     end
 
@@ -605,7 +604,7 @@ module Discordrb
     # @param name [String] The 2-32 character name of the emoji.
     # @return [Emoji] The emoji that was modified.
     def modify_application_emoji(emoji, name:)
-      response = @http.modify_application_emoji(profile.id, emoji.resolve_id, name:)
+      response = @http.modify_application_emoji(application_id, emoji.resolve_id, name:)
       Emoji.new(response.tap { |emoji| emoji[:_application] = true }, self)
     end
 
@@ -613,7 +612,7 @@ module Discordrb
     # @param emoji [Integer, String, Emoji] The emoji to delete.
     # @return [nil]
     def delete_application_emoji(emoji)
-      @http.delete_application_emoji(profile.id, emoji.resolve_id)
+      @http.delete_application_emoji(application_id, emoji.resolve_id)
       nil
     end
 
@@ -834,7 +833,7 @@ module Discordrb
     # Get all of the SKUs for the bot.
     # @return [Array<SKU>] All of the SKUs for the bot.
     def skus
-      response = @http.list_skus(profile.id)
+      response = @http.list_skus(application_id)
       response.collect { |data| SKU.new(data, self) }
     end
 
@@ -900,10 +899,15 @@ module Discordrb
 
     # @!visibility private
     def inspect
-      '<Discordrb::Bot>'
+      "<Bot application_id=#{application_id}>"
     end
 
     private
+
+    # @!visibility private
+    def application_id
+      @application_id ||= application.resolve_id
+    end
 
     # Logs a warning if there are guilds which are still unavailable.
     # e.g. due to a Discord outage or because the guilds are large and taking a while to load.
@@ -1144,7 +1148,7 @@ module Discordrb
 
         @profile_id = self.ensure_user(data[:user]).resolve_id
 
-        @client_id ||= data[:application][:id]&.to_i
+        @application_id ||= data[:application][:id]&.to_i
 
         # Initialize guilds
         @guilds = {}
