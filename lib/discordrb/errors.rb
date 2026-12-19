@@ -12,7 +12,28 @@ module Discordrb
     end
 
     # Raised for unauthorized HTTP requests where the associated resource cannot be found.
-    class NotFound < Errors; end
+    class NotFound < Errors
+      # @return [Hash] the raw errors.
+      attr_reader :raw
+
+      # @return [Integer, nil] The error code that was encoutered.
+      attr_reader :code
+
+      # @return [String, Hash, nil] The error message(s) that was encountered.
+      attr_reader :raw_message
+
+      # @!visibility private
+      def initialize(data = nil)
+        @raw = data || {}
+        @code = data ? data[:code] : nil
+        @raw_message = data ? data[:message] : nil
+      end
+
+      # @!visibility private
+      def message
+        @code ? "#{@code}: #{@raw_message}" : super
+      end
+    end
 
     # Raised for HTTP requests that use an invalid HTTP method. Should never raise under normal circumstances.
     class MethodNotAllowed < Errors; end
@@ -28,6 +49,9 @@ module Discordrb
 
     # Raised when the bot can't do something because its permissions on the guild are insufficient.
     class NoPermission < Errors
+      # @return [Hash] the raw errors.
+      attr_reader :raw
+
       # @return [Integer, nil] The error code that was encoutered.
       attr_reader :code
 
@@ -36,6 +60,7 @@ module Discordrb
 
       # @!visibility private
       def initialize(data = nil)
+        @raw = data || {}
         @code = data ? data[:code] : nil
         @raw_message = data ? data[:message] : nil
       end

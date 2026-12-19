@@ -233,7 +233,7 @@ module Discordrb
         when 403
           raise Discordrb::Errors::NoPermission, response.body || {}
         when 404
-          raise Discordrb::Errors::NotFound
+          raise Discordrb::Errors::NotFound, response.body || {}
         when 405
           raise Discordrb::Errors::MethodNotAllowed
         when 429

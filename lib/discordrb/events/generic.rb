@@ -64,11 +64,8 @@ module Discordrb::Events
       # @param methods [Array<Symbol>] The methods to delegate.
       # @param hash [Hash<Symbol => Symbol>] A hash with one `:to` key and the value the method to be delegated to.
       def delegate(*methods, hash)
-        methods.each do |e|
-          define_method(e) do
-            object = __send__(hash[:to])
-            object.__send__(e)
-          end
+        methods.each do |name|
+          class_eval("def #{name}; self.#{hash[:to]}.#{name}; end", __FILE__, __LINE__) # def foo; self.to.foo; end
         end
       end
     end

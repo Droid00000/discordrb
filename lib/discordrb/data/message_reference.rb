@@ -38,13 +38,13 @@ module Discordrb
     # Get the guild the referenced message originates from.
     # @return [Guild, nil] The guild the referenced message originates from.
     def guild
-      channel.guild
+      @bot.guild(@guild_id) if @guild_id
     end
 
     # Get the channel the referenced message originates from.
     # @return [Channel] The channel that the referenced message originates from.
     def channel
-      @bot.channel(@channel_id)
+      @bot.channel(@channel_id) if @channel_id
     end
 
     # Get the status of the referenced message.
@@ -77,7 +77,7 @@ module Discordrb
 
     # @!visibility private
     def inspect
-      "<MessageReference type=#{@type} state=#{@state}>"
+      "<MessageReference type=#{@type} state=#{state}>"
     end
   end
 end
