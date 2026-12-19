@@ -468,8 +468,7 @@ module Discordrb
     # @return [Hash<Integer => Integer>] A hash mapping role IDs to their respective member counts.
     def role_member_counts
       response = @bot.http.get_guild_role_member_counts(@id)
-      response.transform_keys! { |key| key.name.to_i }
-      response.tap { response[@id] = @member_count }
+      response.transform_keys! { |role_id| role_id.to_s.to_i }
     end
 
     # Create a new role.

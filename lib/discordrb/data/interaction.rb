@@ -123,7 +123,7 @@ module Discordrb
       @context = data[:context]
       @max_attachment_size = data[:attachment_size_limit]
       @guild_features = data[:guild] ? data[:guild][:features]&.map(&:to_sym) : []
-      @integration_owners = data[:authorizing_integration_owners]&.tap { |hash| hash.transform_values!(&:to_i) }
+      @integration_owners = data[:authorizing_integration_owners]&.transform_values!(&:to_i) || {}
     end
 
     # ########  ######## ######## ######## ########
@@ -169,6 +169,13 @@ module Discordrb
     # ##     ## ########  ######  ##         #######  ##    ## ########
 
     # @!group Responding
+
+    # Retrieve the original response to the interaction.
+    # @return [Interactions::Message] The original response to the interaction.
+    def original_response
+      data = @bot.http.get_original_interaction_response(@application_id, @token)
+      Interactions::Message.new(data, @bot, self)
+    end
 
     # Respond to the interaction with a modal. Once you {#defer defer} an interaction, you
     #   can no longer respond to it with a modal.
