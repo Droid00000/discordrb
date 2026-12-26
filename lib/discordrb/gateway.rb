@@ -28,6 +28,9 @@ module Discordrb
     }.freeze
 
     # @!visibility private
+    Ratelimit = Struct.new(:events, :mutex)
+
+    # @!visibility private
     Session = Struct.new(:id, :resume_url, :sequence)
 
     # The version of the gateway to use for connections.
@@ -52,6 +55,7 @@ module Discordrb
       @check_heartbeats = true
       @should_reconnect = Queue.new
       @compression = compression || :large
+      @rl_info = Ratelimit.new([], Mutex.new)
     end
 
     # Block execution until the gateway permanently closes.
@@ -109,7 +113,9 @@ module Discordrb
         activities: activities&.to_a
       }
 
-      send_command(OPCODES[:presence_update], options)
+      synchronize_ratelimit do
+        send_command(OPCODES[:presence_update], options)
+      end
     end
 
     # Send the update voice state event to the gateway.
@@ -124,7 +130,9 @@ module Discordrb
         channel_id: channel&.resolve_id
       }
 
-      send_command(OPCODES[:voice_state_update], options)
+      synchronize_ratelimit do
+        send_command(OPCODES[:voice_state_update], options)
+      end
     end
 
     # Send the request channel info event to the gateway.
@@ -135,7 +143,9 @@ module Discordrb
         fields: [*fields].map(&:to_s)
       }
 
-      send_command(OPCODES[:request_channel_info], options)
+      synchronize_ratelimit do
+        send_command(OPCODES[:request_channel_info], options)
+      end
     end
 
     # Send the request guild members event to the gateway.
@@ -153,7 +163,9 @@ module Discordrb
         user_ids: users ? [*users].map(&:resolve_id) : users
       }.compact
 
-      send_command(OPCODES[:request_guild_members], options)
+      synchronize_ratelimit do
+        send_command(OPCODES[:request_guild_members], options)
+      end
     end
 
     # Send the request soundboard sounds event to the gateway.
@@ -161,7 +173,9 @@ module Discordrb
     def request_soundboard_sounds(guilds:)
       options = { guild_ids: [*guilds].map(&:resolve_id) }
 
-      send_command(OPCODES[:request_soundboard_sounds], options)
+      synchronize_ratelimit do
+        send_command(OPCODES[:request_soundboard_sounds], options)
+      end
     end
 
     # Send a payload to Discord.
@@ -344,6 +358,30 @@ module Discordrb
           end
         end
       end
+    end
+
+    # @!visibility private
+    def synchronize_ratelimit
+      @rl_info.mutex.synchronize do
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+        @rl_info.events.delete_if { |time| time <= now - 60 }
+
+        # Do 113 instead of 120 so we can always send heartbeats.
+        if @rl_info.events.length >= 113
+          delta = (@rl_info.events[0] + 60) - now
+
+          LOGGER.info(
+            "Preemptively locking the Gateway for #{delta} seconds"
+          )
+
+          sleep(delta)
+        end
+
+        @rl_info.events << Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      end
+
+      yield
     end
 
     # @!visibility private
