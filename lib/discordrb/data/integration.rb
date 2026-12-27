@@ -16,7 +16,7 @@ module Discordrb
     # Mapping of expiry behaviors.
     BEHAVIORS = {
       remove_role: 0,
-      kick_member: 1
+      remove_member: 1
     }.freeze
 
     # @return [String] the name of the integration.
@@ -47,8 +47,7 @@ module Discordrb
     # @return [String] the name of the integration's account (what this is for is unknown to me).
     attr_reader :account_name
 
-    # @return [Symbol, nil] the action that the integration will take against expired subscribers.
-    #   This can be one of `:remove_role` or `:kick_member`.
+    # @return [Integer, nil] the action that the integration will take against expired subscribers.
     attr_reader :expiry_behavior
     alias :expiry_behaviour :expiry_behavior
 
@@ -79,7 +78,7 @@ module Discordrb
       @account_id = data[:account]&.[](:id)
       @account_name = data[:account]&.[](:name)
       @application = Application.new(data[:application], @bot) if data[:application]
-      @expiry_behavior = BEHAVIORS.key(data[:expire_behavior]) if data[:expire_behavior]
+      @expiry_behavior = data[:expire_behavior]
       @subscriber_count = data[:subscriber_count] || 0
       @subscriber_role_id = data[:role_id]&.to_i
       @expiry_grace_period = data[:expire_grace_period] || 0
@@ -116,6 +115,14 @@ module Discordrb
     #   @return [true, false] whether or not the integration is syncing twitch emotes.
     PREDICATES.each do |name|
       Discordrb.predicate_method(self, name)
+    end
+
+    # @!method remove_role?
+    #   @return [true, false] whether the {#subscriber_role} will be removed from the member on expiration.
+    # @!method remove_member?
+    #   @return [true, false] whether the member will be {Member#kick kicked} from the guild on expiration.
+    BEHAVIORS.each do |name, value|
+      define_method("#{name}?") { @expiry_behavior == value }
     end
 
     # @!visibility private
