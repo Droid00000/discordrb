@@ -172,7 +172,7 @@ module Discordrb
 
     # Create an OAuth invite URL that can be used to invite the bot to a guild.
     # @param guild [Guild, Integer, String nil] The guild the bot should be invited to, or `nil` if a general invite should be created.
-    # @param permission [Permissions, Integer, String, nil] Permission that should be appended to the invite url.
+    # @param permissions [Permissions, Integer, String, nil] Permission that should be appended to the invite url.
     # @param redirect_uri [String] Redirect URI that should be appended to the invite url.
     # @param scopes [Array<String, Symbol>] The scopes that should be appended to the invite url.
     # @return [String] The OAuth invite URL.

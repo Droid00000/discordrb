@@ -96,6 +96,16 @@ module Discordrb
       @guild.role(@subscriber_role_id) if @subscriber_role_id
     end
 
+    # Delete the integration. Removes any associated webhooks and
+    #   kicks the associated bot.
+    # @param reason [String, nil] The reason to show in the audit log
+    #   for deleting the integration.
+    # @return [nil]
+    def delete(reason: nil)
+      @bot.http.delete_guild_integration(@guild.id, @id, reason:)
+      nil
+    end
+
     # @!attribute [r] enabled?
     #   @return [true, false] whether or not the integration is enabled.
     # @!attribute [r] syncing?
