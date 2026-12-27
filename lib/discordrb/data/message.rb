@@ -103,6 +103,9 @@ module Discordrb
     # @return [Integer, nil] the ID of the webhook that sent the message.
     attr_reader :webhook_id
 
+    # @return [Integer] the ID of the user or webhook that sent the message.
+    attr_reader :author_id
+
     # @return [Integer, nil] the ID of the application associated with the interaction.
     attr_reader :application_id
 
@@ -199,15 +202,16 @@ module Discordrb
       @timestamps = nil
       @role_mentions = nil
 
-      if data[:author]
+      if (author = data[:author])
         if @webhook_id
           # Create a fake user for webhooks.
-          data[:author][:_webhook] = true
-          @author = User.new(data[:author], @bot)
+          author[:_webhook] = true
+          @author = User.new(author, @bot)
+          @author_id = @author.id
         else
           # Cache the user for private channels.
-          @bot.ensure_user(data[:author])
-          @author_id = data[:author][:id].resolve_id
+          user = @bot.ensure_user(author)
+          @author_id = user.id
         end
       end
 
@@ -466,9 +470,9 @@ module Discordrb
     def author
       return @author if @author
 
-      unless channel.private?
+      if channel.private?
         @author = channel.guild&.member(@author_id)
-        Discordrb::LOGGER.debug("Member (ID: #{@author_id}) not found (possibly left the guild).") unless @author
+        Discordrb::LOGGER.debug("Member (ID: #{@author_id}) was not found.") unless @author
       end
 
       @author ||= @bot.user(@author_id)
