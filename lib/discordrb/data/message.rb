@@ -784,6 +784,7 @@ module Discordrb
 
     # @!visibility private
     def update_data(new_data)
+      @content = new_data[:content]
       @flags = new_data[:flags] || 0
       @mentions = new_data[:mentions]&.map { |item| @bot.ensure_user(item) } || []
 
@@ -799,19 +800,9 @@ module Discordrb
       @components = new_data[:components]&.filter_map { |item| Components.from_data(item, @bot) } || []
       @stickers = (new_data[:sticker_items] || new_data[:stickers])&.map { |item| Sticker::Item.new(item, @bot) } || []
 
-      if (reference = new_data[:message_reference])
-        if new_data.key?(:referenced_message)
-          reference[:message] = new_data[:referenced_message]
-        end
-
-        @reference = MessageReference.new(reference, @bot)
-      end
-
-      if new_data[:content] != @content
-        # Reset the data that has been parsed from the message content.
-        @emojis = nil
-        @timestamps = nil
-      end
+      @emojis = nil
+      @timestamps = nil
+      @role_mentions = nil
 
       if (poll = new_data[:poll])
         if @poll
@@ -823,7 +814,6 @@ module Discordrb
         @poll = nil
       end
 
-      @content = new_data[:content]
       @call = new_data[:call] ? Call.new(new_data[:call], @bot) : nil
       @activity = new_data[:activity] ? MessageActivity.new(new_data[:activity], @bot) : nil
       @client_theme = new_data[:shared_client_theme] ? ClientTheme.new(new_data[:shared_client_theme], @bot) : nil
