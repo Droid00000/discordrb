@@ -108,6 +108,11 @@ module Discordrb
 
     alias :eql? :==
 
+    # @!visibility private
+    def inspect
+      "<TypingIndicatorStyle effect=#{@effect} phrase=#{@phrase}>"
+    end
+
     private
 
     # @!visibility private
