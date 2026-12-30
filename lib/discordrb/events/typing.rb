@@ -22,10 +22,12 @@ module Discordrb::Events
     # @!visibility private
     def initialize(data, bot)
       @bot = bot
+      @typing_indicator = nil
       @user_id = data[:user_id]&.to_i
       @guild_id = data[:guild_id]&.to_i
       @channel_id = data[:channel_id]&.to_i
       @started_at = Time.at(data[:timestamp].to_i)
+      @indicator_raw = data[:typing_indicator_style]
     end
 
     # Get the guild where the user started typing.
@@ -40,10 +42,18 @@ module Discordrb::Events
       @bot.channel(@channel_id)
     end
 
-    # Get the user or member who started typing.
+    # Get the user or member that started typing.
     # @return [User, Member] The user or member that started typing.
     def member
       @channel&.guild&.member(@user_id) || @bot.user(@user_id)
+    end
+
+    # Get the user's customized typing indicator.
+    # @return [TypingIndicatorStyle, nil] The user's custom typing indicator.
+    def typing_indicator
+      return unless (raw = @indicator_raw)
+
+      @typing_indicator ||= Discordrb::TypingIndicatorStyle.new(raw, @bot)
     end
 
     alias :user :member

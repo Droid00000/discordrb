@@ -2,7 +2,7 @@
 
 module Discordrb
   # A user's customized typing indicator.
-  class TypingStyle
+  class TypingIndicatorStyle
     # Mapping of text types.
     PHRASES = {
       default: 0,
@@ -30,17 +30,20 @@ module Discordrb
 
     # @return [Integer] the text of the typing indicator.
     attr_reader :phrase
+    alias :text :phrase
 
     # @return [Integer] the animation of the typing indicator.
     attr_reader :effect
 
+    # @return [Array<Emoji>] the emojis of the typing indicator.
+    attr_reader :emojis
+
     # @!visibility private
     def initialize(data, bot)
       @bot = bot
-      @emojis = nil
-      @_emojis = data[:emojis]
       @effect = data[:animation]
       @phrase = data[:typing_suggestion]
+      @emojis = process_emojis(data[:emojis])
     end
 
     # @!group Effects
@@ -93,21 +96,6 @@ module Discordrb
 
     # @!endgroup
 
-    # @!parse attr_reader :emojis
-    #
-    # @return [Array<Emoji>] the emojis of the typing indicator.
-    def emojis
-      return (@emojis || []) if @emojis || !@_emojis
-
-      @emojis = @_emojis.filter_map do |item|
-        if (id = item[:custom_emoji_id])
-          Emoji.new(emoji.tap { |map| map[:id] = id }, @bot)
-        elsif (name = item[:unicode_emoji])
-          Emoji.new(emoji.tap { |map| map[:name] = name }, @bot)
-        end
-      end
-    end
-
     # Check if two typing indicators are equal to each other.
     # @param other [Object] The typing indicator to compare against.
     # @return [true, false] Whether or not the typing indicators are the same.
@@ -119,5 +107,18 @@ module Discordrb
     end
 
     alias :eql? :==
+
+    private
+
+    # @!visibility private
+    def process_emojis(emojis)
+      (emojis || []).map do |emoji|
+        if (id = emoji[:custom_emoji_id])
+          Emoji.new(emoji.tap { |value| value[:id] = id }, @bot)
+        elsif (name = emoji[:unicode_emoji])
+          Emoji.new(emoji.tap { |value| value[:name] = name }, @bot)
+        end
+      end
+    end
   end
 end
