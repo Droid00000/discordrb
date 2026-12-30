@@ -46,7 +46,7 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency 'rspec', '~> 3.0'
   spec.add_development_dependency 'rspec_junit_formatter', '~> 0.6.0'
   spec.add_development_dependency 'rspec-prof', '~> 0.0.7'
-  spec.add_development_dependency 'rubocop', '~> 1.77.0'
+  spec.add_development_dependency 'rubocop', '~> 1.93.0'
   spec.add_development_dependency 'rubocop-performance', '~> 1.25.0'
   spec.add_development_dependency 'rubocop-rake', '~> 0.7.0'
   spec.add_development_dependency 'simplecov', '~> 0.21'

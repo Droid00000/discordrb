@@ -78,19 +78,19 @@ module Discordrb
       # Get all of the buttons in the action row.
       # @return [Array<Button>] All of the buttons in the action row.
       def buttons
-        @components.select { |component| component.is_a?(Button) }
+        @components.grep(Button)
       end
 
       # Get all of the select menus in the action row.
       # @return [Array<SelectMenu>] All of the select menus in the action row.
       def select_menus
-        @components.select { |component| component.is_a?(SelectMenu) }
+        @components.grep(SelectMenu)
       end
 
       # Get all of the overflow menus in the action row.
       # @return [Array<OverflowMenu>] All of the overflow menus in the action row.
       def overflow_menus
-        @components.select { |component| component.is_a?(OverflowMenu) }
+        @components.grep(OverflowMenu)
       end
 
       # @!visibility private

@@ -47,13 +47,7 @@ module Discordrb
       # @!attribute [r] application_commands
       #   @return [Hash<Integer => ApplicationCommand>] a mapping of application command IDs to application commands.
       names.each do |name|
-        define_method(name) do
-          data = instance_variable_get(:"@#{name}")
-          return data if data
-
-          self.__send__(:"process_#{name}")
-          instance_variable_get(:"@#{name}")
-        end
+        class_eval("def #{name}; @#{name} || process_#{name}; @#{name}; end", __FILE__, __LINE__)
       end
 
       private

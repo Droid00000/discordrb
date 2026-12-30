@@ -120,3 +120,12 @@ Naming/MethodName:
 Naming/AccessorMethodName:
   Exclude:
     - lib/discordrb/data/invite.rb
+
+Style/OneClassPerFile:
+  Enabled: false
+
+Style/EvalWithLocation:
+  Enabled: false
+
+Style/DocumentDynamicEvalDefinition:
+  Enabled: false

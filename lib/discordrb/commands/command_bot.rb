@@ -150,9 +150,8 @@ module Discordrb::Commands
             command = command.aliased_command
             command_name = command.name
           end
-          # rubocop:disable Lint/ReturnInVoidContext
+          # rubocop:disable-next Lint/ReturnInVoidContext
           return "The command `#{command_name}` does not exist!" unless command
-          # rubocop:enable Lint/ReturnInVoidContext
 
           desc = command.attributes[:description] || '*No description available*'
           usage = command.attributes[:usage]

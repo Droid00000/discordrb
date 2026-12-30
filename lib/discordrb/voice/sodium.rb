@@ -8,6 +8,7 @@ module Discordrb::Voice
   # @!visibility private
   module Sodium
     extend FFI::Library
+
     ffi_lib 'sodium'
 
     # @!group Constants

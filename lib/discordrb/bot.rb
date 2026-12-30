@@ -48,11 +48,10 @@ module Discordrb
     include Cache
     include EventContainer
 
-    # The list of currently running threads used to parse and call events.
+    # @return [Array<Thread>] The list of currently running threads used to parse and call events.
     #   The threads will have a local variable `:discordrb_name` in the format of `et-1234`, where
-    #   "et" stands for "event thread" and the number is a continually incrementing number representing
-    #   how many events were executed before.
-    # @return [Array<Thread>] The threads.
+    #   "et" stands for "event thread" and the number is a continually incrementing number that
+    #   represents how many events have been executed.
     attr_reader :event_threads
 
     # @return [true, false] whether or not the bot should parse its own messages. Off by default.
