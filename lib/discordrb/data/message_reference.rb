@@ -5,7 +5,7 @@ module Discordrb
   class MessageReference
     # Mapping of types.
     TYPES = {
-      default: 0,
+      reply: 0,
       forward: 1
     }.freeze
 
