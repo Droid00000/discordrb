@@ -12,7 +12,7 @@ module Discordrb
     # @return [Integer] the target ID of the overwrite.
     attr_reader :id
 
-    # @return [Symbol] the target type of the overwrite.
+    # @return [Integer] the target type of the overwrite.
     attr_reader :type
 
     # @return [Permissions] the denied permissions for the
@@ -31,7 +31,7 @@ module Discordrb
       @bot = bot
       @channel = channel
       @id = data[:id].to_i
-      @type = TYPES.key(data[:type])
+      @type = data[:type]
       @denied = Permissions.new(data[:deny].to_i)
       @allowed = Permissions.new(data[:allow].to_i)
     end
@@ -72,15 +72,15 @@ module Discordrb
     #   @return [true, false] whether or not the overwrite is for a role.
     # @!method member?
     #   @return [true, false] whether or not the overwrite is for a member.
-    TYPES.each_key do |name|
-      define_method("#{name}?") { @type == name }
+    TYPES.each do |name, value|
+      define_method("#{name}?") { @type == value }
     end
 
     # @!visibility private
     def to_h
       {
         id: @id,
-        type: TYPES[@type],
+        type: @type,
         deny: @denied.bits.to_s,
         allow: @allowed.bits.to_s
       }
@@ -99,7 +99,7 @@ module Discordrb
         raise ArgumentError, "'role', 'user', and 'member' are mutually exclusive"
       end
 
-      if (allowed || denied) && permissions.any?
+      if (allowed || denied) && !permissions.empty?
         raise ArgumentError, "'allowed' and 'denied' are mutually exclusive with 'permissions'"
       end
 
@@ -124,7 +124,7 @@ module Discordrb
         deny: denied.to_s,
         allow: allowed.to_s,
         id: (user || member)&.resolve_id || role.resolve_id,
-        type: member || user ? Overwrite::TYPES[:member] : Overwrite::TYPES[:role]
+        type: role ? Overwrite::TYPES[:role] : Overwrite::TYPES[:member]
       }
     end
   end
